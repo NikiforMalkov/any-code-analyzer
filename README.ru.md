@@ -14,6 +14,9 @@
   - **JavaScript / TypeScript**: Полноценный AST-разбор и выполнение через `acorn`.
   - **Python, C++, Rust, Go, Java**: Универсальный структурный анализатор и модель пошагового выполнения.
 - **Встроенные примеры**: Быстрый запуск готовых алгоритмов (сортировка пузырьком, бинарный поиск, рекурсивный Фибоначчи и др.).
+- **Визуализация Event Loop (JS/TS и Python `asyncio`)**: Отдельный режим **Event Loop** в шапке приложения для пошагового изучения асинхронного выполнения:
+  - **JavaScript / TypeScript**: Отображение **Call Stack**, **Web APIs / Таймеров**, **Microtask Queue** и **Macrotask Queue** на примерах (`Promise vs setTimeout`, `TypeScript async/await`).
+  - **Python `asyncio`**: Принцип работы кооперативной многозадачности — **текущая корутина**, **I/O Selector и таймеры (`_scheduled`)**, **Ready Queue (`loop._ready`)** и **приостановленные задачи (`await`)** на примерах (`asyncio.create_task & sleep`, `call_soon vs call_later`).
 
 ## Стек технологий
 
@@ -45,6 +48,20 @@ npm run build
 npm run preview
 ```
 
+### Запуск через Docker Compose
+
+Production-сборка (Nginx на порту `8080`):
+
+```bash
+docker compose up --build
+```
+
+Режим разработки с hot-reload (Vite на порту `5173`):
+
+```bash
+docker compose --profile dev up
+```
+
 ## Структура проекта
 
 ```text
@@ -52,6 +69,7 @@ src/
 ├── App.tsx                     # Основное рабочее пространство и управление состоянием
 ├── components/
 │   ├── CodeEditorPane.tsx      # Редактор Monaco с подсветкой активной строки и hotspots
+│   ├── EventLoopVisualizer.tsx # Интерактивная визуализация Event Loop (JS/TS и Python asyncio)
 │   ├── ExecutionGraph.tsx      # Интерактивный граф выполнения (React Flow + Dagre)
 │   ├── PlaybackBar.tsx         # Панель пошагового воспроизведения и выбора скорости
 │   └── VariableInspector.tsx   # Инспектор переменных, памяти и сложности
@@ -59,6 +77,7 @@ src/
 │   ├── index.ts                # Единая точка входа для анализа кода
 │   ├── jsEngine.ts             # Движок выполнения JavaScript/TypeScript на базе AST
 │   ├── universalEngine.ts      # Универсальный анализатор для Python, C++, Rust, Go, Java
+│   ├── eventLoopData.ts        # Пошаговые сценарии и примеры Event Loop (JS/TS и Python)
 │   ├── complexityAnalyzer.ts   # Оценка временной/пространственной сложности и hotspots
 │   ├── languageDetector.ts     # Автоматическое определение языка
 │   ├── memoryModel.ts          # Модель состояния и памяти во время выполнения

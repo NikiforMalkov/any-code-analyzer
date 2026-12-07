@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Code2,
   Layers,
+  RefreshCw,
 } from 'lucide-react';
 import { analyzeCode } from './engine';
 import { CODE_EXAMPLES } from './engine/examples';
@@ -16,10 +17,12 @@ import { CodeEditorPane } from './components/CodeEditorPane';
 import { ExecutionGraph } from './components/ExecutionGraph';
 import { VariableInspector } from './components/VariableInspector';
 import { PlaybackBar } from './components/PlaybackBar';
+import { EventLoopVisualizer } from './components/EventLoopVisualizer';
 import { useI18n, type Locale } from './i18n';
 
 export default function App() {
   const { locale, setLocale, t } = useI18n();
+  const [activeView, setActiveView] = useState<'analyzer' | 'event-loop'>('analyzer');
   const [code, setCode] = useState(CODE_EXAMPLES[0].code);
   const [selectedLanguage, setSelectedLanguage] = useState<SupportedLanguage>('auto');
   const [result, setResult] = useState<AnalysisResult>(() =>
@@ -100,19 +103,41 @@ export default function App() {
           </div>
         </div>
 
-        <div className="header-examples">
-          {CODE_EXAMPLES.map((ex) => (
-            <button
-              key={ex.id}
-              className="example-pill"
-              onClick={() => handleSelectExample(ex.id)}
-              title={t.loadExampleTitle(ex.title, ex.language)}
-            >
-              <span>{ex.title}</span>
-              <span className="example-pill__badge">{ex.badge}</span>
-            </button>
-          ))}
+        <div className="header-mode-switch">
+          <button
+            className={`mode-switch-btn ${activeView === 'analyzer' ? 'mode-switch-btn--active' : ''}`}
+            onClick={() => setActiveView('analyzer')}
+          >
+            <GitFork size={14} />
+            <span>{t.modeAnalyzerBtn}</span>
+          </button>
+          <button
+            className={`mode-switch-btn ${activeView === 'event-loop' ? 'mode-switch-btn--active mode-switch-btn--loop' : ''}`}
+            onClick={() => {
+              setIsPlaying(false);
+              setActiveView('event-loop');
+            }}
+          >
+            <RefreshCw size={14} />
+            <span>{t.modeEventLoopBtn}</span>
+          </button>
         </div>
+
+        {activeView === 'analyzer' && (
+          <div className="header-examples">
+            {CODE_EXAMPLES.map((ex) => (
+              <button
+                key={ex.id}
+                className="example-pill"
+                onClick={() => handleSelectExample(ex.id)}
+                title={t.loadExampleTitle(ex.title, ex.language)}
+              >
+                <span>{ex.title}</span>
+                <span className="example-pill__badge">{ex.badge}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="header-actions">
           <select
@@ -125,35 +150,42 @@ export default function App() {
             <option value="en">EN · English</option>
           </select>
 
-          <select
-            className="lang-select"
-            value={selectedLanguage}
-            onChange={(e) => {
-              const lang = e.target.value as SupportedLanguage;
-              setSelectedLanguage(lang);
-              runAnalysis(code, lang);
-            }}
-            aria-label={t.languageAria}
-          >
-            {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((lang) => (
-              <option key={lang} value={lang}>
-                {lang === 'auto' ? t.autoDetect : LANGUAGE_LABELS[lang]}
-              </option>
-            ))}
-          </select>
+          {activeView === 'analyzer' && (
+            <>
+              <select
+                className="lang-select"
+                value={selectedLanguage}
+                onChange={(e) => {
+                  const lang = e.target.value as SupportedLanguage;
+                  setSelectedLanguage(lang);
+                  runAnalysis(code, lang);
+                }}
+                aria-label={t.languageAria}
+              >
+                {(Object.keys(LANGUAGE_LABELS) as SupportedLanguage[]).map((lang) => (
+                  <option key={lang} value={lang}>
+                    {lang === 'auto' ? t.autoDetect : LANGUAGE_LABELS[lang]}
+                  </option>
+                ))}
+              </select>
 
-          <button
-            className="run-btn"
-            onClick={() => runAnalysis(code, selectedLanguage)}
-          >
-            <Play size={15} />
-            <span>{t.buildGraph}</span>
-          </button>
+              <button
+                className="run-btn"
+                onClick={() => runAnalysis(code, selectedLanguage)}
+              >
+                <Play size={15} />
+                <span>{t.buildGraph}</span>
+              </button>
+            </>
+          )}
         </div>
       </header>
 
-      {/* Main Split Workspace */}
-      <main className="workspace-split">
+      {activeView === 'event-loop' ? (
+        <EventLoopVisualizer />
+      ) : (
+        /* Main Split Workspace */
+        <main className="workspace-split">
         {/* Left Pane: Code Editor */}
         <section className="pane pane--editor">
           <div className="pane-header">
@@ -246,6 +278,7 @@ export default function App() {
           />
         </section>
       </main>
+      )}
     </div>
   );
 }

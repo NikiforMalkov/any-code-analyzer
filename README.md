@@ -14,6 +14,9 @@ An interactive web application for visualizing code execution as a control-flow 
   - **JavaScript / TypeScript**: Real AST-based parsing and execution via `acorn`.
   - **Python, C++, Rust, Go, Java**: Universal structural analyzer and step-by-step execution model.
 - **Built-in Examples**: Quick-load algorithm presets (e.g., Bubble Sort, Binary Search, recursive Fibonacci).
+- **Event Loop Visualizer (JS/TS & Python `asyncio`)**: Dedicated **Event Loop** mode in the header for stepping through asynchronous execution:
+  - **JavaScript / TypeScript**: Visualizes **Call Stack**, **Web APIs / Timers**, **Microtask Queue**, and **Macrotask Queue** with examples (`Promise vs setTimeout`, `TypeScript async/await`).
+  - **Python `asyncio`**: Explains cooperative multitasking with **Running Coroutine**, **I/O Selector & Timers (`_scheduled`)**, **Ready Queue (`loop._ready`)**, and **Suspended Tasks (`await`)** with examples (`asyncio.create_task & sleep`, `call_soon vs call_later`).
 
 ## Tech Stack
 
@@ -45,6 +48,20 @@ npm run build
 npm run preview
 ```
 
+### Docker Compose
+
+Run the production build (Nginx on port `8080`):
+
+```bash
+docker compose up --build
+```
+
+Run in development mode with hot reload (Vite on port `5173`):
+
+```bash
+docker compose --profile dev up
+```
+
 ## Project Structure
 
 ```text
@@ -52,6 +69,7 @@ src/
 ├── App.tsx                     # Main split-pane workspace and state management
 ├── components/
 │   ├── CodeEditorPane.tsx      # Monaco editor with active-line & hotspot highlights
+│   ├── EventLoopVisualizer.tsx # Interactive JS/TS & Python asyncio Event Loop visualizer
 │   ├── ExecutionGraph.tsx      # Interactive React Flow + Dagre execution graph
 │   ├── PlaybackBar.tsx         # Step-by-step playback controls and speed selector
 │   └── VariableInspector.tsx   # Live variables, memory, and complexity panel
@@ -59,6 +77,7 @@ src/
 │   ├── index.ts                # Unified analysis entry point
 │   ├── jsEngine.ts             # AST-based JavaScript/TypeScript execution engine
 │   ├── universalEngine.ts      # Universal analyzer for Python, C++, Rust, Go, Java
+│   ├── eventLoopData.ts        # Step-by-step JS/TS & Python asyncio Event Loop scenarios
 │   ├── complexityAnalyzer.ts   # Time/space complexity estimator and hotspot detector
 │   ├── languageDetector.ts     # Automatic language detection
 │   ├── memoryModel.ts          # Runtime state and memory representation
