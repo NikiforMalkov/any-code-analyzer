@@ -409,14 +409,24 @@ export function analyzeUniversal(
   class BreakSignal {}
   class ReturnSignal {}
 
+  let prevArrays = new Map<string, string[]>();
+
   const snapshot = (): VariableSnapshot[] => {
     const snaps: VariableSnapshot[] = [];
     const nextPrev = new Map<string, string>();
+    const nextPrevArrays = new Map<string, string[]>();
     for (const [name, val] of env.entries()) {
       const formatted = formatVal(val);
       const old = prevVars.get(name);
       const isNew = old === undefined;
       const changed = !isNew && old !== formatted;
+      let arrayItems: string[] | undefined;
+      let previousArrayItems: string[] | undefined;
+      if (Array.isArray(val)) {
+        arrayItems = val.slice(0, 32).map((item) => formatVal(item));
+        previousArrayItems = prevArrays.get(name);
+        nextPrevArrays.set(name, arrayItems);
+      }
       snaps.push({
         name,
         value: formatted,
@@ -424,10 +434,13 @@ export function analyzeUniversal(
         changed,
         previousValue: changed ? old : undefined,
         isNew,
+        arrayItems,
+        previousArrayItems,
       });
       nextPrev.set(name, formatted);
     }
     prevVars = nextPrev;
+    prevArrays = nextPrevArrays;
     return snaps;
   };
 

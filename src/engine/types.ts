@@ -74,6 +74,8 @@ export interface VariableSnapshot {
   isNew?: boolean;
   memoryBytes?: number;
   memoryRegion?: MemoryRegion;
+  arrayItems?: string[];
+  previousArrayItems?: string[];
 }
 
 export interface MemorySnapshot {

@@ -18,6 +18,7 @@ import { ExecutionGraph } from './components/ExecutionGraph';
 import { VariableInspector } from './components/VariableInspector';
 import { PlaybackBar } from './components/PlaybackBar';
 import { EventLoopVisualizer } from './components/EventLoopVisualizer';
+import { ArrayVisualizer } from './components/ArrayVisualizer';
 import { useI18n, type Locale } from './i18n';
 
 export default function App() {
@@ -242,18 +243,24 @@ export default function App() {
 
           <div className="visual-body">
             <div className="graph-wrapper">
-              <ExecutionGraph
-                nodes={result.nodes}
-                edges={result.edges}
-                activeNodeId={currentStep?.nodeId}
-                visitedNodeIds={visitedNodeIds}
-                onSelectNodeLine={(line) => {
-                  const idx = result.steps.findIndex((s) => s.line === line);
-                  if (idx >= 0) {
-                    setIsPlaying(false);
-                    setCurrentStepIndex(idx);
-                  }
-                }}
+              <div className="graph-stage">
+                <ExecutionGraph
+                  nodes={result.nodes}
+                  edges={result.edges}
+                  activeNodeId={currentStep?.nodeId}
+                  visitedNodeIds={visitedNodeIds}
+                  onSelectNodeLine={(line) => {
+                    const idx = result.steps.findIndex((s) => s.line === line);
+                    if (idx >= 0) {
+                      setIsPlaying(false);
+                      setCurrentStepIndex(idx);
+                    }
+                  }}
+                />
+              </div>
+              <ArrayVisualizer
+                steps={result.steps}
+                currentStepIndex={currentStepIndex}
               />
             </div>
 

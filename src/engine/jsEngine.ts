@@ -314,6 +314,8 @@ export function analyzeJavaScript(
   class BreakSignal {}
   class ContinueSignal {}
 
+  let prevArrays = new Map<string, string[]>();
+
   const snapshotVariables = (scopes: Map<string, unknown>[]): VariableSnapshot[] => {
     const merged = new Map<string, unknown>();
     for (const s of scopes) {
@@ -323,11 +325,19 @@ export function analyzeJavaScript(
     }
     const result: VariableSnapshot[] = [];
     const nextPrev = new Map<string, string>();
+    const nextPrevArrays = new Map<string, string[]>();
     for (const [name, val] of merged.entries()) {
       const formatted = formatValue(val);
       const oldVal = prevVars.get(name);
       const isNew = oldVal === undefined;
       const changed = !isNew && oldVal !== formatted;
+      let arrayItems: string[] | undefined;
+      let previousArrayItems: string[] | undefined;
+      if (Array.isArray(val)) {
+        arrayItems = val.slice(0, 32).map((item) => formatValue(item));
+        previousArrayItems = prevArrays.get(name);
+        nextPrevArrays.set(name, arrayItems);
+      }
       result.push({
         name,
         value: formatted,
@@ -335,10 +345,13 @@ export function analyzeJavaScript(
         changed,
         previousValue: changed ? oldVal : undefined,
         isNew,
+        arrayItems,
+        previousArrayItems,
       });
       nextPrev.set(name, formatted);
     }
     prevVars = nextPrev;
+    prevArrays = nextPrevArrays;
     return result;
   };
 

@@ -86,6 +86,9 @@ export const translations = {
     elPyReadyQueue: 'Ready Queue (loop._ready)',
     elPySuspended: 'Приостановленные задачи (await)',
     elEmpty: 'Пусто',
+    arrayVisualizerTitle: 'Визуализация массивов',
+    arrayVisualizerExpand: 'Развернуть визуализацию массивов',
+    arrayVisualizerCollapse: 'Свернуть визуализацию массивов',
   },
   en: {
     brandSub: 'Execution Graph · Variables · Big-O Complexity',
@@ -170,6 +173,9 @@ export const translations = {
     elPyReadyQueue: 'Ready Queue (loop._ready)',
     elPySuspended: 'Suspended Tasks (await)',
     elEmpty: 'Empty',
+    arrayVisualizerTitle: 'Array Visualizer',
+    arrayVisualizerExpand: 'Expand array visualizer',
+    arrayVisualizerCollapse: 'Collapse array visualizer',
   },
 } as const;
 
