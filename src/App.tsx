@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   GitFork,
   Play,
@@ -7,6 +7,9 @@ import {
   Code2,
   Layers,
   RefreshCw,
+  BookOpen,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import { analyzeCode } from './engine';
 import { CODE_EXAMPLES } from './engine/examples';
@@ -25,6 +28,9 @@ export default function App() {
   const { locale, setLocale, t } = useI18n();
   const [activeView, setActiveView] = useState<'analyzer' | 'event-loop'>('analyzer');
   const [code, setCode] = useState(CODE_EXAMPLES[0].code);
+  const [selectedExampleId, setSelectedExampleId] = useState<string>(CODE_EXAMPLES[0].id);
+  const [examplesOpen, setExamplesOpen] = useState(false);
+  const examplesMenuRef = useRef<HTMLDivElement>(null);
   const [selectedLanguage, setSelectedLanguage] = useState<SupportedLanguage>('auto');
   const [result, setResult] = useState<AnalysisResult>(() =>
     analyzeCode(CODE_EXAMPLES[0].code, 'auto', locale)
@@ -71,9 +77,35 @@ export default function App() {
     return set;
   }, [result.steps, currentStepIndex]);
 
+  // Close examples dropdown on outside click or Escape
+  useEffect(() => {
+    if (!examplesOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (examplesMenuRef.current && !examplesMenuRef.current.contains(e.target as Node)) {
+        setExamplesOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExamplesOpen(false);
+    };
+    window.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [examplesOpen]);
+
+  const activeExample = useMemo(
+    () => CODE_EXAMPLES.find((e) => e.id === selectedExampleId) ?? CODE_EXAMPLES[0],
+    [selectedExampleId]
+  );
+
   const handleSelectExample = (exampleId: string) => {
     const ex = CODE_EXAMPLES.find((e) => e.id === exampleId);
     if (!ex) return;
+    setSelectedExampleId(ex.id);
+    setExamplesOpen(false);
     setCode(ex.code);
     setSelectedLanguage(ex.language);
     runAnalysis(ex.code, ex.language);
@@ -125,18 +157,54 @@ export default function App() {
         </div>
 
         {activeView === 'analyzer' && (
-          <div className="header-examples">
-            {CODE_EXAMPLES.map((ex) => (
-              <button
-                key={ex.id}
-                className="example-pill"
-                onClick={() => handleSelectExample(ex.id)}
-                title={t.loadExampleTitle(ex.title, ex.language)}
-              >
-                <span>{ex.title}</span>
-                <span className="example-pill__badge">{ex.badge}</span>
-              </button>
-            ))}
+          <div className="header-examples" ref={examplesMenuRef}>
+            <button
+              type="button"
+              className={`examples-dropdown-trigger ${examplesOpen ? 'examples-dropdown-trigger--open' : ''}`}
+              onClick={() => setExamplesOpen((o) => !o)}
+              aria-expanded={examplesOpen}
+              aria-haspopup="listbox"
+            >
+              <BookOpen size={13} className="examples-dropdown-trigger__icon" />
+              <span className="examples-dropdown-trigger__label">{activeExample.title}</span>
+              <span className="example-pill__badge">{activeExample.badge}</span>
+              <ChevronDown
+                size={14}
+                className={`examples-dropdown-trigger__chevron ${examplesOpen ? 'is-open' : ''}`}
+              />
+            </button>
+
+            {examplesOpen && (
+              <div className="examples-dropdown-menu" role="listbox">
+                {CODE_EXAMPLES.map((ex) => {
+                  const isActive = ex.id === selectedExampleId;
+                  return (
+                    <button
+                      key={ex.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      className={`examples-dropdown-item ${isActive ? 'examples-dropdown-item--active' : ''}`}
+                      onClick={() => handleSelectExample(ex.id)}
+                      title={t.loadExampleTitle(ex.title, ex.language)}
+                    >
+                      <div className="examples-dropdown-item__left">
+                        <span className="examples-dropdown-item__check">
+                          {isActive ? <Check size={13} /> : null}
+                        </span>
+                        <span className="examples-dropdown-item__title">{ex.title}</span>
+                      </div>
+                      <div className="examples-dropdown-item__right">
+                        <span className="examples-dropdown-item__lang">
+                          {LANGUAGE_LABELS[ex.language]}
+                        </span>
+                        <span className="example-pill__badge">{ex.badge}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 

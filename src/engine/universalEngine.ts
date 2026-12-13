@@ -86,7 +86,9 @@ function isSkippableLine(trimmed: string): boolean {
     trimmed.startsWith('import ') ||
     trimmed === '{' ||
     trimmed === '}' ||
-    trimmed === '};'
+    trimmed === '};' ||
+    trimmed === '<?php' ||
+    trimmed === '?>'
   ) {
     return true;
   }
@@ -218,7 +220,7 @@ function parseLinesToIR(code: string, isPython: boolean): IRNode[] {
         continue;
       }
 
-      if (/^(print|fmt\.Print|cout|System\.out\.print|println!)/.test(cleanT)) {
+      if (/^(print|print_r|echo\s|fmt\.Print|cout|System\.out\.print|println!)/.test(cleanT)) {
         result.push({ kind: 'print', line: cur.line, text: cleanT.replace(/;$/, '') });
         continue;
       }
@@ -410,6 +412,7 @@ export function analyzeUniversal(
   class ReturnSignal {}
 
   let prevArrays = new Map<string, string[]>();
+  let cowSeparatedVar: string | null = null;
 
   const snapshot = (): VariableSnapshot[] => {
     const snaps: VariableSnapshot[] = [];
@@ -436,9 +439,11 @@ export function analyzeUniversal(
         isNew,
         arrayItems,
         previousArrayItems,
+        cowSeparated: cowSeparatedVar === name ? true : undefined,
       });
       nextPrev.set(name, formatted);
     }
+    cowSeparatedVar = null;
     prevVars = nextPrev;
     prevArrays = nextPrevArrays;
     return snaps;
@@ -463,10 +468,10 @@ export function analyzeUniversal(
   };
 
   const execStatementText = (text: string) => {
-    // Handle C++/Java/Go/Rust/Python declarations & assignments
-    // e.g. `int nums[5] = {3, 9, 2, 11, 6}`, `int sum = 0`, `n := 5`, `let mut x = 1`, `x = x + 1`
+    // Handle C++/Java/Go/Rust/Python/PHP declarations & assignments
+    // e.g. `int nums[5] = {3, 9, 2, 11, 6}`, `int sum = 0`, `n := 5`, `let mut x = 1`, `$a = [1, 2]`
     const assignMatch = text.match(
-      /^(?:(?:let|const|var|mut|int|long|double|float|bool|string|String|auto)\s+)*([a-zA-Z_]\w*)(?:\[\d*\])?\s*(:?=|\+=|-=|\*=|\/=)\s*(.+)$/
+      /^(?:(?:let|const|var|mut|int|long|double|float|bool|string|String|auto)\s+)*(\$?[a-zA-Z_]\w*)(?:\[\d*\])?\s*(:?=|\+=|-=|\*=|\/=)\s*(.+)$/
     );
     if (assignMatch) {
       const [, name, op, rhs] = assignMatch;
@@ -482,21 +487,35 @@ export function analyzeUniversal(
       return;
     }
 
-    // Handle array index assignment: arr[i] = val
-    const arrAssign = text.match(/^([a-zA-Z_]\w*)\[(.+?)\]\s*=\s*(.+)$/);
+    // Handle array index assignment: arr[i] = val or $b[1] = 99 (with PHP Copy-on-Write!)
+    const arrAssign = text.match(/^(\$?[a-zA-Z_]\w*)\[(.+?)\]\s*=\s*(.+)$/);
     if (arrAssign) {
       const [, arrName, idxExpr, rhs] = arrAssign;
       const arr = env.get(arrName);
       const idx = evalSafeExpr(idxExpr, env) as number;
       const val = evalSafeExpr(rhs, env);
       if (Array.isArray(arr) && typeof idx === 'number') {
+        if (language === 'php') {
+          let refCount = 0;
+          for (const v of env.values()) {
+            if (v === arr) refCount++;
+          }
+          if (refCount > 1) {
+            // PHP Copy-on-Write separation: clone array before mutating
+            const cloned = [...arr];
+            cloned[idx] = val;
+            env.set(arrName, cloned);
+            cowSeparatedVar = arrName;
+            return;
+          }
+        }
         arr[idx] = val;
       }
       return;
     }
 
     // Handle i++ / i--
-    const incMatch = text.match(/^([a-zA-Z_]\w*)(\+\+|--)$/);
+    const incMatch = text.match(/^(\$?[a-zA-Z_]\w*)(\+\+|--)$/);
     if (incMatch) {
       const [, name, op] = incMatch;
       const cur = Number(env.get(name) ?? 0);
@@ -505,6 +524,17 @@ export function analyzeUniversal(
   };
 
   const execPrint = (text: string) => {
+    if (text.startsWith('echo ')) {
+      const parts = text
+        .replace(/^echo\s+/, '')
+        .split(',')
+        .map((p) => {
+          const v = evalSafeExpr(p.trim(), env);
+          return v !== undefined ? (typeof v === 'string' ? v : formatVal(v)) : p.trim();
+        });
+      consoleOutput.push(parts.join(' '));
+      return;
+    }
     if (text.startsWith('cout')) {
       const parts = text
         .replace(/^cout\s*<<\s*/, '')

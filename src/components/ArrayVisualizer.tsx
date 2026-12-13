@@ -1,5 +1,15 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, ArrowRight, ChevronDown, ChevronUp, Layers, Sparkles } from 'lucide-react';
+import {
+  ArrowLeftRight,
+  ArrowRight,
+  Braces,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Layers,
+  Link2,
+  Sparkles,
+} from 'lucide-react';
 import type { ExecutionStep, VariableSnapshot } from '../engine/types';
 import { useI18n } from '../i18n';
 
@@ -228,22 +238,38 @@ function analyzeArrayStep(
   };
 }
 
+const REF_PALETTE = [
+  { bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.5)', text: '#7dd3fc' },
+  { bg: 'rgba(167, 139, 250, 0.16)', border: 'rgba(167, 139, 250, 0.5)', text: '#c4b5fd' },
+  { bg: 'rgba(52, 211, 153, 0.16)', border: 'rgba(52, 211, 153, 0.5)', text: '#6ee7b7' },
+  { bg: 'rgba(251, 191, 36, 0.16)', border: 'rgba(251, 191, 36, 0.5)', text: '#fcd34d' },
+  { bg: 'rgba(244, 114, 182, 0.16)', border: 'rgba(244, 114, 182, 0.5)', text: '#f9a8d4' },
+];
+
+function getRefColor(refId?: string) {
+  if (!refId) return REF_PALETTE[0];
+  const num = parseInt(refId.replace('#', ''), 10) || 1;
+  return REF_PALETTE[(num - 1) % REF_PALETTE.length];
+}
+
 export function ArrayVisualizer({ steps, currentStepIndex }: ArrayVisualizerProps) {
   const { t } = useI18n();
   const [collapsed, setCollapsed] = useState(false);
 
   const step = steps[currentStepIndex];
 
-  const { arrays, pointers, tempVars } = useMemo(() => {
+  const { arrays, objects, pointers, tempVars } = useMemo(() => {
     if (!step) {
       return {
         arrays: [] as ArrayAnalysis[],
+        objects: [] as VariableSnapshot[],
         pointers: new Map<number, { name: string; color: ReturnType<typeof getPointerColor> }[]>(),
         tempVars: [] as VariableSnapshot[],
       };
     }
 
     const arrayVars = step.variables.filter((v) => Array.isArray(v.arrayItems));
+    const objectVars = step.variables.filter((v) => Array.isArray(v.objectEntries));
     const analyses = arrayVars.map((v) => analyzeArrayStep(v, steps, currentStepIndex));
 
     const maxLen = analyses.reduce((m, a) => Math.max(m, a.items.length), 0);
@@ -251,7 +277,7 @@ export function ArrayVisualizer({ steps, currentStepIndex }: ArrayVisualizerProp
     const temps: VariableSnapshot[] = [];
 
     for (const v of step.variables) {
-      if (Array.isArray(v.arrayItems)) continue;
+      if (Array.isArray(v.arrayItems) || Array.isArray(v.objectEntries)) continue;
       const lower = v.name.toLowerCase();
       if (INDEX_POINTER_NAMES.has(lower)) {
         const num = Number(v.value);
@@ -265,10 +291,11 @@ export function ArrayVisualizer({ steps, currentStepIndex }: ArrayVisualizerProp
       }
     }
 
-    return { arrays: analyses, pointers: ptrMap, tempVars: temps };
+    return { arrays: analyses, objects: objectVars, pointers: ptrMap, tempVars: temps };
   }, [step, steps, currentStepIndex]);
 
-  if (arrays.length === 0) {
+  const totalCount = arrays.length + objects.length;
+  if (totalCount === 0) {
     return null;
   }
 
@@ -278,7 +305,7 @@ export function ArrayVisualizer({ steps, currentStepIndex }: ArrayVisualizerProp
         <div className="array-viz-header__left">
           <Layers size={13} className="array-viz-header__icon" />
           <span className="array-viz-header__title">{t.arrayVisualizerTitle}</span>
-          <span className="array-viz-header__count">{arrays.length}</span>
+          <span className="array-viz-header__count">{totalCount}</span>
           {tempVars.map((tv) => (
             <span
               key={tv.name}
@@ -312,6 +339,30 @@ export function ArrayVisualizer({ steps, currentStepIndex }: ArrayVisualizerProp
                 <div className="array-track__meta">
                   <span className="array-track__name">{arr.variable.name}</span>
                   <span className="array-track__len">[{count}]</span>
+                  {arr.variable.refId && (
+                    <span
+                      className="heap-ref-pill"
+                      style={{
+                        background: getRefColor(arr.variable.refId).bg,
+                        borderColor: getRefColor(arr.variable.refId).border,
+                        color: getRefColor(arr.variable.refId).text,
+                      }}
+                    >
+                      <Link2 size={10} />
+                      <span>
+                        {arr.variable.refId}
+                        {arr.variable.refCount && arr.variable.refCount > 1
+                          ? ` · refcount ${arr.variable.refCount}`
+                          : ''}
+                      </span>
+                    </span>
+                  )}
+                  {arr.variable.cowSeparated && (
+                    <span className="array-cow-badge">
+                      <Copy size={10} />
+                      <span>CoW SPLIT</span>
+                    </span>
+                  )}
                   {arr.operationLabel && (
                     <span className={`array-op-badge array-op-badge--${arr.operationKind ?? 'write'}`}>
                       {arr.operationKind === 'swap' ? (
@@ -480,6 +531,73 @@ export function ArrayVisualizer({ steps, currentStepIndex }: ArrayVisualizerProp
               </div>
             );
           })}
+
+          {/* JS Objects & Shared References */}
+          {objects.length > 0 && (
+            <div className="object-cards-row">
+              {objects.map((objVar) => {
+                const refColor = getRefColor(objVar.refId);
+                const prevMap = new Map(
+                  (objVar.previousObjectEntries ?? []).map((e) => [e.key, e.value])
+                );
+                return (
+                  <div
+                    key={objVar.name}
+                    className={`object-card ${objVar.changed ? 'object-card--changed' : ''}`}
+                    style={{ borderColor: refColor.border }}
+                  >
+                    <div className="object-card__header">
+                      <div className="object-card__title">
+                        <Braces size={12} style={{ color: refColor.text }} />
+                        <span className="object-card__name">{objVar.name}</span>
+                      </div>
+                      {objVar.refId && (
+                        <span
+                          className="heap-ref-pill"
+                          style={{
+                            background: refColor.bg,
+                            borderColor: refColor.border,
+                            color: refColor.text,
+                          }}
+                        >
+                          <Link2 size={10} />
+                          <span>
+                            {objVar.refId}
+                            {objVar.refCount && objVar.refCount > 1
+                              ? ` · ×${objVar.refCount}`
+                              : ''}
+                          </span>
+                        </span>
+                      )}
+                    </div>
+                    <div className="object-card__props">
+                      {(objVar.objectEntries ?? []).map((entry) => {
+                        const prevVal = prevMap.get(entry.key);
+                        const propChanged = prevVal !== undefined && prevVal !== entry.value;
+                        return (
+                          <div
+                            key={entry.key}
+                            className={`object-prop-row ${propChanged ? 'object-prop-row--changed' : ''}`}
+                          >
+                            <span className="object-prop-key">{entry.key}</span>
+                            <span className="object-prop-val">
+                              {propChanged && (
+                                <>
+                                  <span className="object-prop-prev">{prevVal}</span>
+                                  <ArrowRight size={10} className="object-prop-arrow" />
+                                </>
+                              )}
+                              <span>{entry.value}</span>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

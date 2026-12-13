@@ -170,10 +170,37 @@ function estimateRustValue(val: unknown): ValueMemoryEstimate {
   return { bytes: 8, region: 'stack', stackBytes: 8, heapBytes: 0 };
 }
 
+function estimatePhpValue(val: unknown): ValueMemoryEstimate {
+  // Zend Engine 8 (64-bit): 16B zval on stack + CoW refcounted heap structures
+  if (val === null || val === undefined || typeof val === 'boolean' || typeof val === 'number') {
+    return { bytes: 16, region: 'stack', stackBytes: 16, heapBytes: 0 };
+  }
+  if (typeof val === 'string') {
+    const heap = alignTo(24 + val.length + 1, 8);
+    return { bytes: 16 + heap, region: 'heap', stackBytes: 16, heapBytes: heap };
+  }
+  if (Array.isArray(val)) {
+    // Zend HashTable header (56B) + Bucket (32B) per element
+    let elemHeap = 0;
+    for (const item of val) {
+      elemHeap += estimatePhpValue(item).heapBytes;
+    }
+    const heap = alignTo(56 + val.length * 32 + elemHeap, 8);
+    return { bytes: 16 + heap, region: 'heap', stackBytes: 16, heapBytes: heap };
+  }
+  if (typeof val === 'object') {
+    const entries = Object.entries(val as Record<string, unknown>);
+    const heap = alignTo(64 + entries.length * 32, 8);
+    return { bytes: 16 + heap, region: 'heap', stackBytes: 16, heapBytes: heap };
+  }
+  return { bytes: 16, region: 'stack', stackBytes: 16, heapBytes: 0 };
+}
+
 const MEMORY_PROFILES: Record<ResolvedLanguage, LanguageMemoryProfile> = {
   javascript: { id: 'javascript', modelName: 'V8 64-bit', estimateValue: estimateJsValue },
   typescript: { id: 'typescript', modelName: 'V8 64-bit (TS)', estimateValue: estimateJsValue },
   python: { id: 'python', modelName: 'CPython 64-bit', estimateValue: estimatePythonValue },
+  php: { id: 'php', modelName: 'Zend Engine 8 (CoW)', estimateValue: estimatePhpValue },
   cpp: { id: 'cpp', modelName: 'C++ x86-64', estimateValue: estimateCppValue },
   java: { id: 'java', modelName: 'HotSpot JVM 64-bit', estimateValue: estimateJavaValue },
   go: { id: 'go', modelName: 'Go Runtime 64-bit', estimateValue: estimateGoValue },
@@ -197,9 +224,20 @@ export function formatBytes(bytes: number): string {
 export class MemoryTracker {
   private profile: LanguageMemoryProfile;
   private peakBytes = 0;
+  private refIds = new WeakMap<object, string>();
+  private nextRefNum = 1;
 
   constructor(language: ResolvedLanguage) {
     this.profile = getMemoryProfile(language);
+  }
+
+  private getRefId(obj: object): string {
+    let id = this.refIds.get(obj);
+    if (!id) {
+      id = `#${this.nextRefNum++}`;
+      this.refIds.set(obj, id);
+    }
+    return id;
   }
 
   measureScope(
@@ -209,19 +247,46 @@ export class MemoryTracker {
     let stackBytes = 0;
     let heapBytes = 0;
 
+    const entryList = Array.from(entries);
     const byName = new Map<string, VariableSnapshot>();
     for (const s of snapshots) {
       byName.set(s.name, s);
     }
 
-    for (const [name, val] of entries) {
+    // Count references to each heap object/array in the current scope
+    const refCounts = new Map<object, number>();
+    for (const [, val] of entryList) {
+      if (typeof val === 'object' && val !== null) {
+        refCounts.set(val, (refCounts.get(val) ?? 0) + 1);
+      }
+    }
+
+    const seenHeapObjects = new Set<object>();
+
+    for (const [name, val] of entryList) {
       const est = this.profile.estimateValue(val);
       stackBytes += est.stackBytes;
-      heapBytes += est.heapBytes;
+
       const snap = byName.get(name);
-      if (snap) {
-        snap.memoryBytes = est.bytes;
-        snap.memoryRegion = est.region;
+      if (typeof val === 'object' && val !== null) {
+        const refId = this.getRefId(val);
+        const refCount = refCounts.get(val) ?? 1;
+        if (!seenHeapObjects.has(val)) {
+          heapBytes += est.heapBytes;
+          seenHeapObjects.add(val);
+        }
+        if (snap) {
+          snap.memoryBytes = est.bytes;
+          snap.memoryRegion = est.region;
+          snap.refId = refId;
+          snap.refCount = refCount;
+        }
+      } else {
+        heapBytes += est.heapBytes;
+        if (snap) {
+          snap.memoryBytes = est.bytes;
+          snap.memoryRegion = est.region;
+        }
       }
     }
 

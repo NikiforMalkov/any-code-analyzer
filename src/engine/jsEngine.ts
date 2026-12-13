@@ -315,6 +315,7 @@ export function analyzeJavaScript(
   class ContinueSignal {}
 
   let prevArrays = new Map<string, string[]>();
+  let prevObjects = new Map<string, { key: string; value: string }[]>();
 
   const snapshotVariables = (scopes: Map<string, unknown>[]): VariableSnapshot[] => {
     const merged = new Map<string, unknown>();
@@ -326,6 +327,7 @@ export function analyzeJavaScript(
     const result: VariableSnapshot[] = [];
     const nextPrev = new Map<string, string>();
     const nextPrevArrays = new Map<string, string[]>();
+    const nextPrevObjects = new Map<string, { key: string; value: string }[]>();
     for (const [name, val] of merged.entries()) {
       const formatted = formatValue(val);
       const oldVal = prevVars.get(name);
@@ -333,10 +335,18 @@ export function analyzeJavaScript(
       const changed = !isNew && oldVal !== formatted;
       let arrayItems: string[] | undefined;
       let previousArrayItems: string[] | undefined;
+      let objectEntries: { key: string; value: string }[] | undefined;
+      let previousObjectEntries: { key: string; value: string }[] | undefined;
       if (Array.isArray(val)) {
         arrayItems = val.slice(0, 32).map((item) => formatValue(item));
         previousArrayItems = prevArrays.get(name);
         nextPrevArrays.set(name, arrayItems);
+      } else if (val !== null && typeof val === 'object') {
+        objectEntries = Object.entries(val as Record<string, unknown>)
+          .slice(0, 16)
+          .map(([k, v]) => ({ key: k, value: formatValue(v) }));
+        previousObjectEntries = prevObjects.get(name);
+        nextPrevObjects.set(name, objectEntries);
       }
       result.push({
         name,
@@ -347,11 +357,14 @@ export function analyzeJavaScript(
         isNew,
         arrayItems,
         previousArrayItems,
+        objectEntries,
+        previousObjectEntries,
       });
       nextPrev.set(name, formatted);
     }
     prevVars = nextPrev;
     prevArrays = nextPrevArrays;
+    prevObjects = nextPrevObjects;
     return result;
   };
 
@@ -405,13 +418,30 @@ export function analyzeJavaScript(
         return expr.value;
       case 'Identifier':
         return getVar(expr.name, scopes);
-      case 'ArrayExpression':
-        return expr.elements.map((el: ASTNode) => evalExpr(el, scopes));
+      case 'ArrayExpression': {
+        const arr: unknown[] = [];
+        for (const el of expr.elements) {
+          if (el && el.type === 'SpreadElement') {
+            const spreadVal = evalExpr(el.argument, scopes);
+            if (Array.isArray(spreadVal)) arr.push(...spreadVal);
+          } else {
+            arr.push(evalExpr(el, scopes));
+          }
+        }
+        return arr;
+      }
       case 'ObjectExpression': {
         const obj: Record<string, unknown> = {};
         for (const prop of expr.properties) {
-          const key = prop.key.type === 'Identifier' ? prop.key.name : String(evalExpr(prop.key, scopes));
-          obj[key] = evalExpr(prop.value, scopes);
+          if (prop.type === 'SpreadElement') {
+            const spreadVal = evalExpr(prop.argument, scopes);
+            if (spreadVal && typeof spreadVal === 'object' && !Array.isArray(spreadVal)) {
+              Object.assign(obj, spreadVal);
+            }
+          } else {
+            const key = prop.key.type === 'Identifier' ? prop.key.name : String(evalExpr(prop.key, scopes));
+            obj[key] = evalExpr(prop.value, scopes);
+          }
         }
         return obj;
       }

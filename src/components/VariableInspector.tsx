@@ -105,6 +105,13 @@ export function VariableInspector({ step, complexity }: VariableInspectorProps) 
                 <div className="var-row__left">
                   <span className="var-name">{v.name}</span>
                   <div className="var-meta-group">
+                    {v.refId && (
+                      <span className="var-ref-pill">
+                        {v.refId}
+                        {v.refCount && v.refCount > 1 ? ` · ×${v.refCount}` : ''}
+                      </span>
+                    )}
+                    {v.cowSeparated && <span className="var-cow-pill">CoW</span>}
                     {v.memoryBytes !== undefined && (
                       <span
                         className={`var-mem-pill var-mem-pill--${v.memoryRegion ?? 'stack'}`}

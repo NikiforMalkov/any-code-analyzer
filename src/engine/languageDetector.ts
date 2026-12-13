@@ -9,6 +9,15 @@ export function detectLanguage(
   const trimmed = code.trim();
   if (!trimmed) return 'javascript';
 
+  // PHP signals
+  if (
+    /<\?php/.test(trimmed) ||
+    /\$[a-zA-Z_]\w*\s*=/.test(trimmed) ||
+    /\becho\s+/.test(trimmed)
+  ) {
+    return 'php';
+  }
+
   // Python signals
   if (
     /\bdef\s+\w+\s*\([^)]*\)\s*:/.test(trimmed) ||
@@ -72,6 +81,7 @@ export const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {
   javascript: 'JavaScript',
   typescript: 'TypeScript',
   python: 'Python',
+  php: 'PHP',
   cpp: 'C++',
   java: 'Java',
   go: 'Go',
@@ -86,6 +96,8 @@ export function getMonacoLanguage(lang: ResolvedLanguage): string {
       return 'typescript';
     case 'python':
       return 'python';
+    case 'php':
+      return 'php';
     case 'java':
       return 'java';
     case 'go':

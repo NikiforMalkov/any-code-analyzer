@@ -32,6 +32,40 @@ for (let i = 0; i < n - 1; i++) {
 console.log("Sorted:", arr, "Swaps:", swaps);`,
   },
   {
+    id: 'php-cow',
+    title: 'PHP Copy-on-Write',
+    language: 'php',
+    badge: 'CoW',
+    code: `<?php
+$a = [10, 20, 30, 40];
+$b = $a;
+$c = $a;
+
+// Память не копируется: $a, $b, $c делят один массив (refcount = 3)
+$b[1] = 99;
+// Copy-on-Write: при записи $b получает копию, $a и $c всё ещё общие
+
+$c[3] = 77;
+echo $a, $b, $c;`,
+  },
+  {
+    id: 'js-objects-refs',
+    title: 'JS Objects & Refs',
+    language: 'javascript',
+    badge: 'Refs',
+    code: `let user = { name: "Ada", score: 10, level: 1 };
+let alias = user;
+
+// Общая ссылка (#1): изменение alias меняет и user!
+alias.score = 25;
+
+// Поверхностная копия через spread: новый объект (#2) в куче
+let clone = { ...user, level: 2 };
+clone.score = 99;
+
+console.log(user.score, alias.score, clone.score);`,
+  },
+  {
     id: 'py-binary-search',
     title: 'Binary Search',
     language: 'python',

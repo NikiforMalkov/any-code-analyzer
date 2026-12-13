@@ -3,6 +3,7 @@ export type SupportedLanguage =
   | 'javascript'
   | 'typescript'
   | 'python'
+  | 'php'
   | 'cpp'
   | 'java'
   | 'go'
@@ -76,6 +77,11 @@ export interface VariableSnapshot {
   memoryRegion?: MemoryRegion;
   arrayItems?: string[];
   previousArrayItems?: string[];
+  objectEntries?: { key: string; value: string }[];
+  previousObjectEntries?: { key: string; value: string }[];
+  refId?: string;
+  refCount?: number;
+  cowSeparated?: boolean;
 }
 
 export interface MemorySnapshot {
