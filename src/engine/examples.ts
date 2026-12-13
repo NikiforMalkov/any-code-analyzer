@@ -66,6 +66,33 @@ clone.score = 99;
 console.log(user.score, alias.score, clone.score);`,
   },
   {
+    id: 'float-money-ieee754',
+    title: 'Float vs Money (All langs)',
+    language: 'javascript',
+    badge: 'IEEE 754',
+    code: `// IEEE 754 float (JS, Python, PHP, C++, Java, Go, Rust)
+let priceA = 0.1;
+let priceB = 0.2;
+let sumFloat = priceA + priceB;
+let isExact = sumFloat === 0.3;
+
+// Накопление ошибки в цикле (10 × $0.10 ≠ $1.00)
+let wallet = 0.0;
+for (let i = 0; i < 10; i++) {
+  wallet = wallet + 0.1;
+}
+
+// Правильно: хранить деньги в целых копейках / центах
+let centsA = 10;
+let centsB = 20;
+let totalCents = centsA + centsB;
+let isCentsExact = totalCents === 30;
+
+console.log("0.1 + 0.2 =", sumFloat, "=== 0.3?", isExact);
+console.log("10 * 0.1 =", wallet);
+console.log("Cents:", totalCents, "=== 30?", isCentsExact);`,
+  },
+  {
     id: 'py-binary-search',
     title: 'Binary Search',
     language: 'python',
