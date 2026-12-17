@@ -1,4 +1,10 @@
-import type { MemoryRegion, MemorySnapshot, ResolvedLanguage, VariableSnapshot } from './types';
+import type {
+  GcStrategy,
+  MemoryRegion,
+  MemorySnapshot,
+  ResolvedLanguage,
+  VariableSnapshot,
+} from './types';
 
 export interface ValueMemoryEstimate {
   bytes: number;
@@ -10,6 +16,9 @@ export interface ValueMemoryEstimate {
 export interface LanguageMemoryProfile {
   id: ResolvedLanguage;
   modelName: string;
+  supportsHeapReferences: boolean;
+  supportsClosures: boolean;
+  gcStrategy: GcStrategy;
   estimateValue: (val: unknown) => ValueMemoryEstimate;
 }
 
@@ -197,14 +206,70 @@ function estimatePhpValue(val: unknown): ValueMemoryEstimate {
 }
 
 const MEMORY_PROFILES: Record<ResolvedLanguage, LanguageMemoryProfile> = {
-  javascript: { id: 'javascript', modelName: 'V8 64-bit', estimateValue: estimateJsValue },
-  typescript: { id: 'typescript', modelName: 'V8 64-bit (TS)', estimateValue: estimateJsValue },
-  python: { id: 'python', modelName: 'CPython 64-bit', estimateValue: estimatePythonValue },
-  php: { id: 'php', modelName: 'Zend Engine 8 (CoW)', estimateValue: estimatePhpValue },
-  cpp: { id: 'cpp', modelName: 'C++ x86-64', estimateValue: estimateCppValue },
-  java: { id: 'java', modelName: 'HotSpot JVM 64-bit', estimateValue: estimateJavaValue },
-  go: { id: 'go', modelName: 'Go Runtime 64-bit', estimateValue: estimateGoValue },
-  rust: { id: 'rust', modelName: 'Rust x86-64', estimateValue: estimateRustValue },
+  javascript: {
+    id: 'javascript',
+    modelName: 'V8 64-bit',
+    supportsHeapReferences: true,
+    supportsClosures: true,
+    gcStrategy: 'mark-and-sweep',
+    estimateValue: estimateJsValue,
+  },
+  typescript: {
+    id: 'typescript',
+    modelName: 'V8 64-bit (TS)',
+    supportsHeapReferences: true,
+    supportsClosures: true,
+    gcStrategy: 'mark-and-sweep',
+    estimateValue: estimateJsValue,
+  },
+  python: {
+    id: 'python',
+    modelName: 'CPython 64-bit',
+    supportsHeapReferences: true,
+    supportsClosures: true,
+    gcStrategy: 'refcount-cyclic',
+    estimateValue: estimatePythonValue,
+  },
+  php: {
+    id: 'php',
+    modelName: 'Zend Engine 8 (CoW)',
+    supportsHeapReferences: true,
+    supportsClosures: true,
+    gcStrategy: 'refcount-cyclic',
+    estimateValue: estimatePhpValue,
+  },
+  cpp: {
+    id: 'cpp',
+    modelName: 'C++ x86-64',
+    supportsHeapReferences: false,
+    supportsClosures: false,
+    gcStrategy: 'none',
+    estimateValue: estimateCppValue,
+  },
+  java: {
+    id: 'java',
+    modelName: 'HotSpot JVM 64-bit',
+    supportsHeapReferences: true,
+    supportsClosures: false,
+    gcStrategy: 'mark-and-sweep',
+    estimateValue: estimateJavaValue,
+  },
+  go: {
+    id: 'go',
+    modelName: 'Go Runtime 64-bit',
+    supportsHeapReferences: true,
+    supportsClosures: true,
+    gcStrategy: 'mark-and-sweep',
+    estimateValue: estimateGoValue,
+  },
+  rust: {
+    id: 'rust',
+    modelName: 'Rust x86-64',
+    supportsHeapReferences: false,
+    supportsClosures: false,
+    gcStrategy: 'none',
+    estimateValue: estimateRustValue,
+  },
 };
 
 export function getMemoryProfile(language: ResolvedLanguage): LanguageMemoryProfile {

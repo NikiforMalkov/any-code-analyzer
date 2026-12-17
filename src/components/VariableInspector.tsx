@@ -1,21 +1,35 @@
-import { Cpu, Terminal, Variable, ArrowRight, Sparkles, MemoryStick } from 'lucide-react';
+import { Cpu, Terminal, Variable, ArrowRight, Sparkles, MemoryStick, Layers } from 'lucide-react';
 import { getComplexityColor } from '../engine/complexityAnalyzer';
-import { formatBytes } from '../engine/memoryModel';
-import type { ComplexityInfo, ExecutionStep } from '../engine/types';
+import { formatBytes, getMemoryProfile } from '../engine/memoryModel';
+import type { ComplexityInfo, ExecutionStep, ResolvedLanguage } from '../engine/types';
 import { useI18n } from '../i18n';
+import { StackHeapDiagram } from './StackHeapDiagram';
 
 interface VariableInspectorProps {
   step?: ExecutionStep;
   complexity: ComplexityInfo;
+  language: ResolvedLanguage;
 }
 
-export function VariableInspector({ step, complexity }: VariableInspectorProps) {
+export function VariableInspector({ step, complexity, language }: VariableInspectorProps) {
   const { t } = useI18n();
   const timeColor = getComplexityColor(complexity.time);
   const spaceColor = getComplexityColor(complexity.space);
+  const profile = getMemoryProfile(language);
 
   const variables = step?.variables ?? [];
   const consoleLines = step?.consoleOutput ?? [];
+  const scopes = step?.scopes ?? [];
+  const showScopeChain =
+    profile.supportsClosures &&
+    (scopes.length > 1 || scopes.some((s) => s.kind === 'closure'));
+
+  const gcBadgeLabel =
+    profile.gcStrategy === 'mark-and-sweep'
+      ? t.gcBadgeMarkSweep
+      : profile.gcStrategy === 'refcount-cyclic'
+        ? t.gcBadgeRefCount
+        : t.gcBadgeNone;
 
   return (
     <div className="inspector-panel">
@@ -79,6 +93,50 @@ export function VariableInspector({ step, complexity }: VariableInspectorProps) 
                 {formatBytes(step.memory.heapBytes)}
               </span>
             </div>
+          </div>
+
+          <div className="memory-gc-row">
+            <span className={`memory-gc-pill memory-gc-pill--${profile.gcStrategy}`}>
+              {gcBadgeLabel}
+            </span>
+          </div>
+
+          {profile.supportsHeapReferences && <StackHeapDiagram variables={variables} />}
+        </div>
+      )}
+
+      {/* Scope Chain & Closures (only for languages supporting lexical closures) */}
+      {showScopeChain && (
+        <div className="inspector-section">
+          <div className="inspector-section__title">
+            <Layers size={14} />
+            <span>{t.scopeChainTitle}</span>
+            <span className="inspector-count">{scopes.length}</span>
+          </div>
+          <div className="scope-chain-list">
+            {scopes.map((frame) => (
+              <div key={frame.id} className={`scope-frame scope-frame--${frame.kind}`}>
+                <div className="scope-frame__header">
+                  <span className="scope-frame__label">{frame.label}</span>
+                  <span className={`scope-frame__badge scope-frame__badge--${frame.kind}`}>
+                    {frame.kind === 'closure'
+                      ? `${t.scopeClosureRetained} ${frame.retainedBy ?? ''}`.trim()
+                      : frame.kind === 'global'
+                        ? 'Global'
+                        : 'Frame'}
+                  </span>
+                </div>
+                {frame.variables.length > 0 && (
+                  <div className="scope-frame__vars">
+                    {frame.variables.map((v) => (
+                      <span key={v.name} className="scope-var-chip">
+                        <strong>{v.name}</strong>: {v.value}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       )}

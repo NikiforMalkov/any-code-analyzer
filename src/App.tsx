@@ -10,6 +10,7 @@ import {
   BookOpen,
   ChevronDown,
   Check,
+  MemoryStick,
 } from 'lucide-react';
 import { analyzeCode } from './engine';
 import { CODE_EXAMPLES } from './engine/examples';
@@ -21,12 +22,13 @@ import { ExecutionGraph } from './components/ExecutionGraph';
 import { VariableInspector } from './components/VariableInspector';
 import { PlaybackBar } from './components/PlaybackBar';
 import { EventLoopVisualizer } from './components/EventLoopVisualizer';
+import { GcMemoryVisualizer } from './components/GcMemoryVisualizer';
 import { ArrayVisualizer } from './components/ArrayVisualizer';
 import { useI18n, type Locale } from './i18n';
 
 export default function App() {
   const { locale, setLocale, t } = useI18n();
-  const [activeView, setActiveView] = useState<'analyzer' | 'event-loop'>('analyzer');
+  const [activeView, setActiveView] = useState<'analyzer' | 'event-loop' | 'gc-memory'>('analyzer');
   const [code, setCode] = useState(CODE_EXAMPLES[0].code);
   const [selectedExampleId, setSelectedExampleId] = useState<string>(CODE_EXAMPLES[0].id);
   const [examplesOpen, setExamplesOpen] = useState(false);
@@ -154,6 +156,16 @@ export default function App() {
             <RefreshCw size={14} />
             <span>{t.modeEventLoopBtn}</span>
           </button>
+          <button
+            className={`mode-switch-btn ${activeView === 'gc-memory' ? 'mode-switch-btn--active mode-switch-btn--gc' : ''}`}
+            onClick={() => {
+              setIsPlaying(false);
+              setActiveView('gc-memory');
+            }}
+          >
+            <MemoryStick size={14} />
+            <span>{t.modeGcBtn}</span>
+          </button>
         </div>
 
         {activeView === 'analyzer' && (
@@ -252,6 +264,8 @@ export default function App() {
 
       {activeView === 'event-loop' ? (
         <EventLoopVisualizer />
+      ) : activeView === 'gc-memory' ? (
+        <GcMemoryVisualizer />
       ) : (
         /* Main Split Workspace */
         <main className="workspace-split">
@@ -332,7 +346,11 @@ export default function App() {
               />
             </div>
 
-            <VariableInspector step={currentStep} complexity={result.complexity} />
+            <VariableInspector
+              step={currentStep}
+              complexity={result.complexity}
+              language={result.language}
+            />
           </div>
 
           <PlaybackBar

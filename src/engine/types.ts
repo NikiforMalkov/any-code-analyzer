@@ -66,6 +66,16 @@ export interface CFGEdge {
 
 export type MemoryRegion = 'stack' | 'heap';
 
+export type GcStrategy = 'mark-and-sweep' | 'refcount-cyclic' | 'none';
+
+export interface ScopeFrameSnapshot {
+  id: string;
+  label: string;
+  kind: 'global' | 'function' | 'closure';
+  variables: { name: string; value: string; refId?: string }[];
+  retainedBy?: string;
+}
+
 export interface VariableSnapshot {
   name: string;
   value: string;
@@ -102,6 +112,7 @@ export interface ExecutionStep {
   activeEdgeId?: string;
   complexityAtStep: ComplexityClass;
   memory?: MemorySnapshot;
+  scopes?: ScopeFrameSnapshot[];
 }
 
 export interface AnalysisResult {

@@ -173,4 +173,27 @@ func main() {
   fmt.Println(fact)
 }`,
   },
+  {
+    id: 'js-heap-closure',
+    title: 'Heap Refs & Closure',
+    language: 'javascript',
+    badge: 'Stack → Heap',
+    code: `// Shared Heap reference + Closure
+let a = [10, 20];
+let b = a;
+b[0] = 99;
+console.log(a[0]);
+
+function makeCounter() {
+  let count = 0;
+  return function inc() {
+    count += 1;
+    return count;
+  };
+}
+
+const counter = makeCounter();
+console.log(counter());
+console.log(counter());`,
+  },
 ];

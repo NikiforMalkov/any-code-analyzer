@@ -10,17 +10,32 @@ import type {
   ExecutionStep,
   GraphNodeKind,
   ResolvedLanguage,
+  ScopeFrameSnapshot,
   VariableSnapshot,
 } from './types';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ASTNode = any;
 
+interface ClosureValue {
+  __isClosure: true;
+  name: string;
+  params: ASTNode[];
+  body: ASTNode;
+  capturedScopes: Map<string, unknown>[];
+  capturedLabels: string[];
+}
+
+function isClosureValue(val: unknown): val is ClosureValue {
+  return typeof val === 'object' && val !== null && (val as ClosureValue).__isClosure === true;
+}
+
 const MAX_STEPS = 400;
 
 function formatValue(val: unknown): string {
   if (val === undefined) return 'undefined';
   if (val === null) return 'null';
+  if (isClosureValue(val)) return `ƒ ${val.name || 'anonymous'}()`;
   if (typeof val === 'string') return JSON.stringify(val);
   if (typeof val === 'function') return '[Function]';
   if (Array.isArray(val)) {
@@ -41,6 +56,7 @@ function formatValue(val: unknown): string {
 
 function getValueType(val: unknown): string {
   if (val === null) return 'null';
+  if (isClosureValue(val)) return 'closure';
   if (Array.isArray(val)) return `array[${val.length}]`;
   return typeof val;
 }
@@ -296,6 +312,8 @@ export function analyzeJavaScript(
   let prevVars = new Map<string, string>();
   const functions = new Map<string, ASTNode>();
   const globalScope = new Map<string, unknown>();
+  const scopeLabels = new WeakMap<Map<string, unknown>, string>();
+  scopeLabels.set(globalScope, 'Global');
   const memoryTracker = new MemoryTracker(language);
 
   // Pre-register function declarations
@@ -341,7 +359,7 @@ export function analyzeJavaScript(
         arrayItems = val.slice(0, 32).map((item) => formatValue(item));
         previousArrayItems = prevArrays.get(name);
         nextPrevArrays.set(name, arrayItems);
-      } else if (val !== null && typeof val === 'object') {
+      } else if (val !== null && typeof val === 'object' && !isClosureValue(val)) {
         objectEntries = Object.entries(val as Record<string, unknown>)
           .slice(0, 16)
           .map(([k, v]) => ({ key: k, value: formatValue(v) }));
@@ -368,6 +386,58 @@ export function analyzeJavaScript(
     return result;
   };
 
+  const buildScopeSnapshot = (
+    scopes: Map<string, unknown>[],
+    variables: VariableSnapshot[]
+  ): ScopeFrameSnapshot[] => {
+    const refByName = new Map<string, string>();
+    for (const v of variables) {
+      if (v.refId) refByName.set(v.name, v.refId);
+    }
+    const frames: ScopeFrameSnapshot[] = [];
+    const activeSet = new Set(scopes);
+
+    scopes.forEach((sc, idx) => {
+      const label = scopeLabels.get(sc);
+      if (!label && sc.size === 0) return;
+      frames.push({
+        id: `scope-${idx}-${label ?? 'block'}`,
+        label: label ?? `Block #${idx}`,
+        kind: idx === 0 ? 'global' : 'function',
+        variables: Array.from(sc.entries()).map(([k, v]) => ({
+          name: k,
+          value: formatValue(v),
+          refId: refByName.get(k),
+        })),
+      });
+    });
+
+    // Also include retained closure lexical environments referenced by variables in active scopes
+    const seenClosureScopes = new Set<Map<string, unknown>>();
+    for (const sc of scopes) {
+      for (const [varName, val] of sc.entries()) {
+        if (!isClosureValue(val)) continue;
+        val.capturedScopes.forEach((capScope, idx) => {
+          if (idx === 0 || activeSet.has(capScope) || seenClosureScopes.has(capScope)) return;
+          if (capScope.size === 0) return;
+          seenClosureScopes.add(capScope);
+          frames.push({
+            id: `closure-${varName}-${idx}`,
+            label: val.capturedLabels[idx] || 'Closure',
+            kind: 'closure',
+            retainedBy: varName,
+            variables: Array.from(capScope.entries()).map(([k, v]) => ({
+              name: k,
+              value: formatValue(v),
+            })),
+          });
+        });
+      }
+    }
+
+    return frames;
+  };
+
   const recordStep = (nodeId: string, line: number, description: string, scopes: Map<string, unknown>[]) => {
     if (steps.length >= MAX_STEPS) return;
     const cfgNode = nodes.find((n) => n.id === nodeId);
@@ -380,6 +450,7 @@ export function analyzeJavaScript(
     }
     const variables = snapshotVariables(scopes);
     const memory = memoryTracker.measureScope(merged.entries(), variables);
+    const scopeFrames = buildScopeSnapshot(scopes, variables);
     steps.push({
       stepIndex: steps.length,
       nodeId,
@@ -389,6 +460,7 @@ export function analyzeJavaScript(
       consoleOutput: [...consoleOutput],
       complexityAtStep: cfgNode?.complexity ?? 'O(1)',
       memory,
+      scopes: scopeFrames,
     });
   };
 
@@ -566,13 +638,44 @@ export function analyzeJavaScript(
           return undefined;
         }
 
-        // User-defined function call
+        // User-defined function or closure call
         if (expr.callee.type === 'Identifier') {
           const fnName = expr.callee.name;
+          const maybeClosure = getVar(fnName, scopes);
+          if (isClosureValue(maybeClosure)) {
+            const args = expr.arguments.map((a: ASTNode) => evalExpr(a, scopes));
+            const fnScope = new Map<string, unknown>();
+            scopeLabels.set(fnScope, `${fnName}()`);
+            (maybeClosure.params || []).forEach((p: ASTNode, idx: number) => {
+              if (p.name) fnScope.set(p.name, args[idx]);
+            });
+            const callScopes = [...maybeClosure.capturedScopes, fnScope];
+            const callLine = expr.loc?.start?.line ?? 1;
+            const callNid = nodeMap.get(expr) ?? lineToNodeId.get(callLine) ?? startId;
+            recordStep(
+              callNid,
+              callLine,
+              t.engineFunctionCall(fnName, args.map(formatValue).join(', ')),
+              callScopes
+            );
+            try {
+              if (maybeClosure.body?.type === 'BlockStatement') {
+                execBlock(maybeClosure.body.body || [], callScopes);
+              } else {
+                return evalExpr(maybeClosure.body, callScopes);
+              }
+            } catch (sig) {
+              if (sig instanceof ReturnSignal) return sig.value;
+              throw sig;
+            }
+            return undefined;
+          }
+
           const fnDecl = functions.get(fnName);
           if (fnDecl) {
             const args = expr.arguments.map((a: ASTNode) => evalExpr(a, scopes));
             const fnScope = new Map<string, unknown>();
+            scopeLabels.set(fnScope, `${fnName}()`);
             (fnDecl.params || []).forEach((p: ASTNode, idx: number) => {
               if (p.name) fnScope.set(p.name, args[idx]);
             });
@@ -593,6 +696,18 @@ export function analyzeJavaScript(
         }
         return undefined;
       }
+      case 'FunctionExpression':
+      case 'ArrowFunctionExpression': {
+        const closure: ClosureValue = {
+          __isClosure: true,
+          name: expr.id?.name || 'fn',
+          params: expr.params || [],
+          body: expr.body,
+          capturedScopes: [...scopes],
+          capturedLabels: scopes.map((s) => scopeLabels.get(s) ?? 'Scope'),
+        };
+        return closure;
+      }
       default:
         return undefined;
     }
@@ -604,8 +719,21 @@ export function analyzeJavaScript(
     const nid = nodeMap.get(stmt) ?? lineToNodeId.get(line) ?? startId;
 
     switch (stmt.type) {
-      case 'FunctionDeclaration':
+      case 'FunctionDeclaration': {
+        // If declared inside another function, capture lexical scopes as a closure
+        if (scopes.length > 1 && stmt.id?.name) {
+          const closure: ClosureValue = {
+            __isClosure: true,
+            name: stmt.id.name,
+            params: stmt.params || [],
+            body: stmt.body,
+            capturedScopes: [...scopes],
+            capturedLabels: scopes.map((s) => scopeLabels.get(s) ?? 'Scope'),
+          };
+          scopes[scopes.length - 1].set(stmt.id.name, closure);
+        }
         return;
+      }
       case 'VariableDeclaration': {
         for (const decl of stmt.declarations) {
           const val = decl.init ? evalExpr(decl.init, scopes) : undefined;
