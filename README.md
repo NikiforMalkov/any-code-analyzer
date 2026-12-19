@@ -14,9 +14,16 @@ An interactive web application for visualizing code execution as a control-flow 
   - **JavaScript / TypeScript**: Real AST-based parsing and execution via `acorn`.
   - **Python, C++, Rust, Go, Java**: Universal structural analyzer and step-by-step execution model.
 - **Built-in Examples**: Quick-load algorithm presets (e.g., Bubble Sort, Binary Search, recursive Fibonacci).
-- **Event Loop Visualizer (JS/TS & Python `asyncio`)**: Dedicated **Event Loop** mode in the header for stepping through asynchronous execution:
-  - **JavaScript / TypeScript**: Visualizes **Call Stack**, **Web APIs / Timers**, **Microtask Queue**, and **Macrotask Queue** with examples (`Promise vs setTimeout`, `TypeScript async/await`).
-  - **Python `asyncio`**: Explains cooperative multitasking with **Running Coroutine**, **I/O Selector & Timers (`_scheduled`)**, **Ready Queue (`loop._ready`)**, and **Suspended Tasks (`await`)** with examples (`asyncio.create_task & sleep`, `call_soon vs call_later`).
+- **Event Loop & Concurrency Visualizer (Grouped by Language)**: Dedicated **Event Loop** mode in the header organized by language with concurrency profile badges (highlighting core mechanisms and language caveats):
+  - **JavaScript / TypeScript**:
+    - *Event Loop*: Visualizes **Call Stack**, **Web APIs / Timers**, **Microtask Queue**, and **Macrotask Queue** (`Promise vs setTimeout`, `TypeScript async/await`).
+    - *Promise Combinators*: Interactive execution timeline for `Promise.all` (fail-fast), `Promise.race` (timeout), `Promise.any` (first fulfilled), and `Promise.allSettled`.
+  - **Python**:
+    - *`asyncio` Event Loop*: Cooperative multitasking with **Running Coroutine**, **I/O Selector & Timers (`_scheduled`)**, **Ready Queue (`loop._ready`)**, and **Suspended Tasks (`await`)**.
+    - *Threads, Race Condition & Deadlock*: Step-by-step visualization of two threads, shared memory, and mutexes (`Race Condition / Lost Update`, `Mutex Fix`, and `AB-BA Deadlock`).
+  - **Go**:
+    - *Goroutines & Channels*: Visualizes goroutine states (`RUNNING`, `BLOCKED SEND`, `DONE`) with synchronous handoff on unbuffered channels and FIFO buffer slots / backpressure on buffered channels.
+    - *`sync.Mutex` & Data Race*: Demonstrates Go Data Race (`go -race`) vs safe synchronization with `sync.Mutex` (`mu.Lock()` / `defer mu.Unlock()`).
 
 ## Tech Stack
 
@@ -69,7 +76,10 @@ src/
 ├── App.tsx                     # Main split-pane workspace and state management
 ├── components/
 │   ├── CodeEditorPane.tsx      # Monaco editor with active-line & hotspot highlights
-│   ├── EventLoopVisualizer.tsx # Interactive JS/TS & Python asyncio Event Loop visualizer
+│   ├── EventLoopVisualizer.tsx # Language-grouped Event Loop & Concurrency visualizer
+│   ├── PromiseTimelineView.tsx # Visual timeline for Promise.all/race/any/allSettled
+│   ├── ThreadsMutexView.tsx    # Threads, shared memory, mutexes, race condition & deadlock
+│   ├── GoChannelsView.tsx      # Go goroutines and buffered/unbuffered channels
 │   ├── ExecutionGraph.tsx      # Interactive React Flow + Dagre execution graph
 │   ├── PlaybackBar.tsx         # Step-by-step playback controls and speed selector
 │   └── VariableInspector.tsx   # Live variables, memory, and complexity panel
@@ -78,6 +88,7 @@ src/
 │   ├── jsEngine.ts             # AST-based JavaScript/TypeScript execution engine
 │   ├── universalEngine.ts      # Universal analyzer for Python, C++, Rust, Go, Java
 │   ├── eventLoopData.ts        # Step-by-step JS/TS & Python asyncio Event Loop scenarios
+│   ├── concurrencyData.ts      # Scenarios for Promise combinators, Threads/Deadlock & Go Channels
 │   ├── complexityAnalyzer.ts   # Time/space complexity estimator and hotspot detector
 │   ├── languageDetector.ts     # Automatic language detection
 │   ├── memoryModel.ts          # Runtime state and memory representation
