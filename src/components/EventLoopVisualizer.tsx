@@ -14,35 +14,138 @@ import {
   Zap,
   Clock,
   Info,
+  GitMerge,
+  Lock,
+  Workflow,
+  Sparkles,
+  AlertCircle,
 } from 'lucide-react';
 import {
   getEventLoopExamplesByRuntime,
   pickLocalized,
   type EventLoopRuntime,
+  type LocalizedText,
   type LoopItem,
 } from '../engine/eventLoopData';
+import {
+  PROMISE_COMBINATOR_EXAMPLES,
+  THREAD_EXAMPLES,
+  GO_CHANNEL_EXAMPLES,
+  GO_MUTEX_EXAMPLES,
+} from '../engine/concurrencyData';
 import { CodeEditorPane } from './CodeEditorPane';
+import { PromiseTimelineView } from './PromiseTimelineView';
+import { ThreadsMutexView } from './ThreadsMutexView';
+import { GoChannelsView } from './GoChannelsView';
 import { useI18n } from '../i18n';
+
+type ConcurrencyTab = EventLoopRuntime | 'promises' | 'threads' | 'go-channels' | 'go-mutex';
+type ConcurrencyLanguage = 'js' | 'python' | 'go';
+
+interface LanguageFeatureBadge {
+  label: LocalizedText;
+  kind: 'core' | 'caveat';
+}
+
+interface LanguageGroupConfig {
+  id: ConcurrencyLanguage;
+  label: string;
+  accent: string;
+  modes: { id: ConcurrencyTab; labelKey: 'modeEl' | 'modePromises' | 'modeAsyncio' | 'modeThreads' | 'modeGo' | 'modeGoMutex' }[];
+  features: LanguageFeatureBadge[];
+}
+
+const LANGUAGE_GROUPS: LanguageGroupConfig[] = [
+  {
+    id: 'js',
+    label: 'JavaScript / TS',
+    accent: '#38bdf8',
+    modes: [
+      { id: 'js', labelKey: 'modeEl' },
+      { id: 'promises', labelKey: 'modePromises' },
+    ],
+    features: [
+      { label: { ru: 'Event Loop + Microtasks', en: 'Event Loop + Microtasks' }, kind: 'core' },
+      { label: { ru: 'Promise.all / race / any / allSettled', en: 'Promise.all / race / any / allSettled' }, kind: 'core' },
+      { label: { ru: 'Однопоточный (без OS Threads в main)', en: 'Single-threaded (no OS Threads in main)' }, kind: 'caveat' },
+    ],
+  },
+  {
+    id: 'python',
+    label: 'Python',
+    accent: '#a78bfa',
+    modes: [
+      { id: 'python', labelKey: 'modeAsyncio' },
+      { id: 'threads', labelKey: 'modeThreads' },
+    ],
+    features: [
+      { label: { ru: 'Кооперативный asyncio', en: 'Cooperative asyncio' }, kind: 'core' },
+      { label: { ru: 'Потоки, Mutex, Race & Deadlock', en: 'Threads, Mutex, Race & Deadlock' }, kind: 'core' },
+      { label: { ru: 'GIL ограничивает CPU-параллелизм', en: 'GIL limits CPU-bound parallelism' }, kind: 'caveat' },
+    ],
+  },
+  {
+    id: 'go',
+    label: 'Go',
+    accent: '#22d3ee',
+    modes: [
+      { id: 'go-channels', labelKey: 'modeGo' },
+      { id: 'go-mutex', labelKey: 'modeGoMutex' },
+    ],
+    features: [
+      { label: { ru: 'Лёгкие горутины (M:N планировщик)', en: 'Lightweight Goroutines (M:N scheduler)' }, kind: 'core' },
+      { label: { ru: 'Каналы (CSP) + sync.Mutex', en: 'CSP Channels + sync.Mutex' }, kind: 'core' },
+      { label: { ru: 'Истинный параллелизм без GIL', en: 'True multi-core parallelism (no GIL)' }, kind: 'core' },
+    ],
+  },
+];
+
+function getExamplesForTab(tab: ConcurrencyTab) {
+  if (tab === 'js' || tab === 'python') return getEventLoopExamplesByRuntime(tab);
+  if (tab === 'promises') return PROMISE_COMBINATOR_EXAMPLES;
+  if (tab === 'threads') return THREAD_EXAMPLES;
+  if (tab === 'go-mutex') return GO_MUTEX_EXAMPLES;
+  return GO_CHANNEL_EXAMPLES;
+}
 
 export function EventLoopVisualizer() {
   const { locale, t } = useI18n();
-  const [runtime, setRuntime] = useState<EventLoopRuntime>('js');
-  const runtimeExamples = getEventLoopExamplesByRuntime(runtime);
-  const [selectedExampleId, setSelectedExampleId] = useState<string>(runtimeExamples[0].id);
+  const [selectedLang, setSelectedLang] = useState<ConcurrencyLanguage>('js');
+  const [activeTab, setActiveTab] = useState<ConcurrencyTab>('js');
+  const [selectedExampleId, setSelectedExampleId] = useState<string>(
+    getEventLoopExamplesByRuntime('js')[0].id
+  );
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(1400);
 
-  const example =
-    runtimeExamples.find((ex) => ex.id === selectedExampleId) ?? runtimeExamples[0];
-  const steps = example.steps;
-  const currentStep = steps[Math.min(stepIndex, steps.length - 1)];
+  const langGroup =
+    LANGUAGE_GROUPS.find((g) => g.id === selectedLang) ?? LANGUAGE_GROUPS[0];
+  const isEventLoopTab = activeTab === 'js' || activeTab === 'python';
+  const isJs = activeTab === 'js';
 
-  const handleRuntimeChange = (nextRuntime: EventLoopRuntime) => {
-    if (nextRuntime === runtime) return;
-    setRuntime(nextRuntime);
-    const nextList = getEventLoopExamplesByRuntime(nextRuntime);
-    setSelectedExampleId(nextList[0].id);
+  const exampleList = getExamplesForTab(activeTab);
+  const activeExample =
+    exampleList.find((ex) => ex.id === selectedExampleId) ?? exampleList[0];
+
+  const totalSteps = activeExample.steps.length;
+  const safeStepIndex = Math.min(stepIndex, totalSteps - 1);
+
+  const handleLanguageChange = (nextLang: ConcurrencyLanguage) => {
+    if (nextLang === selectedLang) return;
+    setSelectedLang(nextLang);
+    const group = LANGUAGE_GROUPS.find((g) => g.id === nextLang) ?? LANGUAGE_GROUPS[0];
+    const firstMode = group.modes[0].id;
+    setActiveTab(firstMode);
+    setSelectedExampleId(getExamplesForTab(firstMode)[0].id);
+    setStepIndex(0);
+    setIsPlaying(false);
+  };
+
+  const handleModeChange = (nextTab: ConcurrencyTab) => {
+    if (nextTab === activeTab) return;
+    setActiveTab(nextTab);
+    setSelectedExampleId(getExamplesForTab(nextTab)[0].id);
     setStepIndex(0);
     setIsPlaying(false);
   };
@@ -55,18 +158,18 @@ export function EventLoopVisualizer() {
 
   useEffect(() => {
     if (!isPlaying) return;
-    if (stepIndex >= steps.length - 1) {
+    if (safeStepIndex >= totalSteps - 1) {
       setIsPlaying(false);
       return;
     }
     const timer = window.setTimeout(() => {
-      setStepIndex((prev) => Math.min(steps.length - 1, prev + 1));
+      setStepIndex((prev) => Math.min(totalSteps - 1, prev + 1));
     }, speedMs);
     return () => window.clearTimeout(timer);
-  }, [isPlaying, stepIndex, steps.length, speedMs]);
+  }, [isPlaying, safeStepIndex, totalSteps, speedMs]);
 
   const handleTogglePlay = () => {
-    if (stepIndex >= steps.length - 1) {
+    if (safeStepIndex >= totalSteps - 1) {
       setStepIndex(0);
       setIsPlaying(true);
     } else {
@@ -74,7 +177,40 @@ export function EventLoopVisualizer() {
     }
   };
 
-  const isJs = runtime === 'js';
+  const getModeLabel = (
+    key: 'modeEl' | 'modePromises' | 'modeAsyncio' | 'modeThreads' | 'modeGo' | 'modeGoMutex'
+  ) => {
+    switch (key) {
+      case 'modeEl':
+        return t.eventLoopJsTab;
+      case 'modePromises':
+        return t.eventLoopPromisesTab;
+      case 'modeAsyncio':
+        return t.eventLoopPythonTab;
+      case 'modeThreads':
+        return t.eventLoopThreadsTab;
+      case 'modeGo':
+        return t.eventLoopGoTab;
+      case 'modeGoMutex':
+        return 'sync.Mutex & Race';
+    }
+  };
+
+  const getModeIcon = (tab: ConcurrencyTab) => {
+    switch (tab) {
+      case 'js':
+        return <Zap size={13} />;
+      case 'promises':
+        return <GitMerge size={13} />;
+      case 'python':
+        return <Cpu size={13} />;
+      case 'threads':
+      case 'go-mutex':
+        return <Lock size={13} />;
+      case 'go-channels':
+        return <Workflow size={13} />;
+    }
+  };
 
   const renderItems = (items: LoopItem[], emptyText: string, reverse = false) => {
     if (items.length === 0) {
@@ -93,33 +229,138 @@ export function EventLoopVisualizer() {
     );
   };
 
+  const elExample = isEventLoopTab
+    ? getEventLoopExamplesByRuntime(activeTab).find((ex) => ex.id === activeExample.id) ??
+      getEventLoopExamplesByRuntime(activeTab)[0]
+    : null;
+  const elStep = elExample ? elExample.steps[safeStepIndex] : null;
+
+  const promiseExample =
+    activeTab === 'promises'
+      ? PROMISE_COMBINATOR_EXAMPLES.find((ex) => ex.id === activeExample.id) ??
+        PROMISE_COMBINATOR_EXAMPLES[0]
+      : null;
+  const promiseStep = promiseExample ? promiseExample.steps[safeStepIndex] : null;
+
+  const threadExample =
+    activeTab === 'threads'
+      ? THREAD_EXAMPLES.find((ex) => ex.id === activeExample.id) ?? THREAD_EXAMPLES[0]
+      : activeTab === 'go-mutex'
+        ? GO_MUTEX_EXAMPLES.find((ex) => ex.id === activeExample.id) ?? GO_MUTEX_EXAMPLES[0]
+        : null;
+  const threadStep = threadExample ? threadExample.steps[safeStepIndex] : null;
+
+  const goExample =
+    activeTab === 'go-channels'
+      ? GO_CHANNEL_EXAMPLES.find((ex) => ex.id === activeExample.id) ?? GO_CHANNEL_EXAMPLES[0]
+      : null;
+  const goStep = goExample ? goExample.steps[safeStepIndex] : null;
+
+  const currentLine =
+    elStep?.line ?? promiseStep?.line ?? threadStep?.line ?? goStep?.line ?? 1;
+
+  const currentConsole =
+    elStep?.consoleOutput ??
+    promiseStep?.consoleOutput ??
+    threadStep?.consoleOutput ??
+    goStep?.consoleOutput ??
+    [];
+
+  const currentStatusText = elStep
+    ? pickLocalized(elStep.loopStatus, locale)
+    : promiseStep
+      ? pickLocalized(promiseStep.statusLabel, locale)
+      : threadStep
+        ? pickLocalized(threadStep.statusLabel, locale)
+        : goStep
+          ? pickLocalized(goStep.statusLabel, locale)
+          : '';
+
+  const currentExplanation = elStep
+    ? pickLocalized(elStep.explanation, locale)
+    : promiseStep
+      ? pickLocalized(promiseStep.explanation, locale)
+      : threadStep
+        ? pickLocalized(threadStep.explanation, locale)
+        : goStep
+          ? pickLocalized(goStep.explanation, locale)
+          : '';
+
+  const panelTitle =
+    activeTab === 'js'
+      ? t.eventLoopJsTitle
+      : activeTab === 'python'
+        ? t.eventLoopPythonTitle
+        : activeTab === 'promises'
+          ? t.eventLoopPromisesTitle
+          : activeTab === 'threads' || activeTab === 'go-mutex'
+            ? t.eventLoopThreadsTitle
+            : t.eventLoopGoTitle;
+
   return (
     <div className="el-shell">
-      {/* Sub-toolbar: Runtime switcher + Examples */}
-      <div className="el-toolbar">
+      {/* Row 1: Language selector + Language Concurrency Features */}
+      <div className="el-toolbar el-toolbar--lang">
         <div className="el-runtime-tabs">
-          <button
-            className={`el-runtime-tab ${isJs ? 'el-runtime-tab--active' : ''}`}
-            onClick={() => handleRuntimeChange('js')}
-          >
-            <Zap size={14} />
-            <span>{t.eventLoopJsTab}</span>
-          </button>
-          <button
-            className={`el-runtime-tab ${!isJs ? 'el-runtime-tab--active el-runtime-tab--python' : ''}`}
-            onClick={() => handleRuntimeChange('python')}
-          >
-            <Cpu size={14} />
-            <span>{t.eventLoopPythonTab}</span>
-          </button>
+          {LANGUAGE_GROUPS.map((group) => {
+            const active = group.id === selectedLang;
+            return (
+              <button
+                key={group.id}
+                className={`el-runtime-tab ${
+                  active ? `el-runtime-tab--active el-runtime-tab--lang-${group.id}` : ''
+                }`}
+                onClick={() => handleLanguageChange(group.id)}
+              >
+                <span
+                  className="el-lang-dot"
+                  style={{ background: group.accent }}
+                />
+                <span>{group.label}</span>
+                <span className="el-lang-count">{group.modes.length}</span>
+              </button>
+            );
+          })}
         </div>
+
+        {/* Highlighted features & caveats for the selected language */}
+        <div className="el-lang-features">
+          <span className="el-lang-features__title">{t.concurrencyFeaturesLabel}:</span>
+          {langGroup.features.map((feat, idx) => (
+            <span
+              key={idx}
+              className={`el-feature-chip el-feature-chip--${feat.kind}`}
+            >
+              {feat.kind === 'core' ? <Sparkles size={11} /> : <AlertCircle size={11} />}
+              <span>{pickLocalized(feat.label, locale)}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Row 2: Mode switcher (within language) + Examples */}
+      <div className="el-toolbar el-toolbar--sub">
+        {langGroup.modes.length > 1 && (
+          <div className="el-submode-tabs">
+            {langGroup.modes.map((m) => (
+              <button
+                key={m.id}
+                className={`el-submode-tab ${activeTab === m.id ? 'el-submode-tab--active' : ''}`}
+                onClick={() => handleModeChange(m.id)}
+              >
+                {getModeIcon(m.id)}
+                <span>{getModeLabel(m.labelKey)}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="el-examples">
           <span className="el-examples__label">{t.eventLoopExamplesLabel}:</span>
-          {runtimeExamples.map((ex) => (
+          {exampleList.map((ex) => (
             <button
               key={ex.id}
-              className={`example-pill ${ex.id === example.id ? 'example-pill--active' : ''}`}
+              className={`example-pill ${ex.id === activeExample.id ? 'example-pill--active' : ''}`}
               onClick={() => handleSelectExample(ex.id)}
             >
               <span>{pickLocalized(ex.title, locale)}</span>
@@ -136,131 +377,141 @@ export function EventLoopVisualizer() {
           <div className="pane-header">
             <div className="pane-header__left">
               <Code2 size={15} />
-              <span>{pickLocalized(example.title, locale)}</span>
-              <span className="mode-pill">{example.badge}</span>
+              <span>{pickLocalized(activeExample.title, locale)}</span>
+              <span className="mode-pill">{activeExample.badge}</span>
             </div>
           </div>
 
           <div className="el-desc-banner">
             <Info size={14} className="el-desc-banner__icon" />
-            <span>{pickLocalized(example.description, locale)}</span>
+            <span>{pickLocalized(activeExample.description, locale)}</span>
           </div>
 
           <CodeEditorPane
-            code={example.code}
-            language={example.language}
-            activeLine={currentStep.line}
+            code={activeExample.code}
+            language={activeExample.language}
+            activeLine={currentLine}
             hotspots={[]}
             onChange={() => {}}
           />
         </section>
 
-        {/* Right: Event Loop Diagram + Console + Playback */}
+        {/* Right: Diagram + Console + Playback */}
         <section className="pane pane--visual">
           <div className="pane-header">
             <div className="pane-header__left">
               <RefreshCw
                 size={15}
                 className={isPlaying ? 'el-spin' : ''}
-                style={{ color: isJs ? '#38bdf8' : '#a78bfa' }}
+                style={{ color: langGroup.accent }}
               />
-              <span>{isJs ? t.eventLoopJsTitle : t.eventLoopPythonTitle}</span>
+              <span>{panelTitle}</span>
               <span className="mode-pill">
-                {t.playbackStep} {stepIndex + 1} / {steps.length}
+                {t.playbackStep} {safeStepIndex + 1} / {totalSteps}
               </span>
             </div>
           </div>
 
           <div className="el-visual-body">
-            {/* Event Loop Status & Explanation Banner */}
-            <div className={`el-status-card el-status-card--${currentStep.phase}`}>
+            {/* Status & Explanation Banner */}
+            <div className={`el-status-card el-status-card--${elStep?.phase ?? 'sync'}`}>
               <div className="el-status-card__top">
                 <span className="el-status-badge">
-                  <RefreshCw size={12} className={currentStep.phase !== 'done' ? 'el-spin-slow' : ''} />
-                  {pickLocalized(currentStep.loopStatus, locale)}
+                  <RefreshCw
+                    size={12}
+                    className={elStep?.phase !== 'done' ? 'el-spin-slow' : ''}
+                  />
+                  {currentStatusText}
                 </span>
-                <span className="el-line-pill">Line {currentStep.line}</span>
+                <span className="el-line-pill">Line {currentLine}</span>
               </div>
-              <p className="el-status-card__text">
-                {pickLocalized(currentStep.explanation, locale)}
-              </p>
+              <p className="el-status-card__text">{currentExplanation}</p>
             </div>
 
-            {/* 2x2 Architecture Grid */}
-            <div className="el-grid">
-              {/* Box 1: Call Stack / Running Coroutine */}
-              <div
-                className={`el-box el-box--stack ${
-                  currentStep.activeTransfer === 'priority-to-stack' ||
-                  currentStep.activeTransfer === 'secondary-to-stack'
-                    ? 'el-box--highlight'
-                    : ''
-                }`}
-              >
-                <div className="el-box__header">
-                  <Layers size={14} />
-                  <span>{isJs ? t.elCallStack : t.elPyRunning}</span>
-                  <span className="el-box__count">{currentStep.callStack.length}</span>
+            {/* Active Visualization Body */}
+            {elStep && (
+              <div className="el-grid">
+                <div
+                  className={`el-box el-box--stack ${
+                    elStep.activeTransfer === 'priority-to-stack' ||
+                    elStep.activeTransfer === 'secondary-to-stack'
+                      ? 'el-box--highlight'
+                      : ''
+                  }`}
+                >
+                  <div className="el-box__header">
+                    <Layers size={14} />
+                    <span>{isJs ? t.elCallStack : t.elPyRunning}</span>
+                    <span className="el-box__count">{elStep.callStack.length}</span>
+                  </div>
+                  <div className="el-box__body">
+                    {renderItems(elStep.callStack, t.elEmpty, true)}
+                  </div>
                 </div>
-                <div className="el-box__body">
-                  {renderItems(currentStep.callStack, t.elEmpty, true)}
-                </div>
-              </div>
 
-              {/* Box 2: Web APIs / I/O Selector & Scheduled Timers */}
-              <div
-                className={`el-box el-box--host ${
-                  currentStep.activeTransfer === 'stack-to-host' ? 'el-box--highlight' : ''
-                }`}
-              >
-                <div className="el-box__header">
-                  <Timer size={14} />
-                  <span>{isJs ? t.elWebApis : t.elPySelector}</span>
-                  <span className="el-box__count">{currentStep.asyncHost.length}</span>
+                <div
+                  className={`el-box el-box--host ${
+                    elStep.activeTransfer === 'stack-to-host' ? 'el-box--highlight' : ''
+                  }`}
+                >
+                  <div className="el-box__header">
+                    <Timer size={14} />
+                    <span>{isJs ? t.elWebApis : t.elPySelector}</span>
+                    <span className="el-box__count">{elStep.asyncHost.length}</span>
+                  </div>
+                  <div className="el-box__body">
+                    {renderItems(elStep.asyncHost, t.elEmpty)}
+                  </div>
                 </div>
-                <div className="el-box__body">
-                  {renderItems(currentStep.asyncHost, t.elEmpty)}
-                </div>
-              </div>
 
-              {/* Box 3: Microtask Queue / Ready Queue */}
-              <div
-                className={`el-box el-box--priority ${
-                  currentStep.activeTransfer === 'stack-to-priority' ||
-                  currentStep.activeTransfer === 'host-to-priority'
-                    ? 'el-box--highlight'
-                    : ''
-                }`}
-              >
-                <div className="el-box__header">
-                  <Zap size={14} />
-                  <span>{isJs ? t.elMicrotasks : t.elPyReadyQueue}</span>
-                  <span className="el-box__count">{currentStep.priorityQueue.length}</span>
+                <div
+                  className={`el-box el-box--priority ${
+                    elStep.activeTransfer === 'stack-to-priority' ||
+                    elStep.activeTransfer === 'host-to-priority'
+                      ? 'el-box--highlight'
+                      : ''
+                  }`}
+                >
+                  <div className="el-box__header">
+                    <Zap size={14} />
+                    <span>{isJs ? t.elMicrotasks : t.elPyReadyQueue}</span>
+                    <span className="el-box__count">{elStep.priorityQueue.length}</span>
+                  </div>
+                  <div className="el-box__body">
+                    {renderItems(elStep.priorityQueue, t.elEmpty)}
+                  </div>
                 </div>
-                <div className="el-box__body">
-                  {renderItems(currentStep.priorityQueue, t.elEmpty)}
-                </div>
-              </div>
 
-              {/* Box 4: Macrotask Queue / Suspended Tasks */}
-              <div
-                className={`el-box el-box--secondary ${
-                  currentStep.activeTransfer === 'host-to-secondary' ||
-                  currentStep.activeTransfer === 'stack-to-secondary'
-                    ? 'el-box--highlight'
-                    : ''
-                }`}
-              >
-                <div className="el-box__header">
-                  <Clock size={14} />
-                  <span>{isJs ? t.elMacrotasks : t.elPySuspended}</span>
-                  <span className="el-box__count">{currentStep.secondaryQueue.length}</span>
-                </div>
-                <div className="el-box__body">
-                  {renderItems(currentStep.secondaryQueue, t.elEmpty)}
+                <div
+                  className={`el-box el-box--secondary ${
+                    elStep.activeTransfer === 'host-to-secondary' ||
+                    elStep.activeTransfer === 'stack-to-secondary'
+                      ? 'el-box--highlight'
+                      : ''
+                  }`}
+                >
+                  <div className="el-box__header">
+                    <Clock size={14} />
+                    <span>{isJs ? t.elMacrotasks : t.elPySuspended}</span>
+                    <span className="el-box__count">{elStep.secondaryQueue.length}</span>
+                  </div>
+                  <div className="el-box__body">
+                    {renderItems(elStep.secondaryQueue, t.elEmpty)}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
+
+            {promiseStep && promiseExample && (
+              <PromiseTimelineView
+                step={promiseStep}
+                combinatorLabel={promiseExample.badge}
+              />
+            )}
+
+            {threadStep && <ThreadsMutexView step={threadStep} />}
+
+            {goStep && <GoChannelsView step={goStep} />}
 
             {/* Console Output */}
             <div className="el-console">
@@ -269,10 +520,10 @@ export function EventLoopVisualizer() {
                 <span>{t.consoleOutput}</span>
               </div>
               <div className="el-console__body">
-                {currentStep.consoleOutput.length === 0 ? (
+                {currentConsole.length === 0 ? (
                   <span className="el-console__empty">{t.noConsoleOutput}</span>
                 ) : (
-                  currentStep.consoleOutput.map((line, idx) => (
+                  currentConsole.map((line, idx) => (
                     <div key={`${idx}-${line}`} className="el-console__line">
                       <span className="el-console__prompt">&gt;</span>
                       <span>{line}</span>
@@ -293,7 +544,7 @@ export function EventLoopVisualizer() {
                   setStepIndex(0);
                 }}
                 title={t.playbackReset}
-                disabled={stepIndex === 0}
+                disabled={safeStepIndex === 0}
               >
                 <RotateCcw size={15} />
               </button>
@@ -304,7 +555,7 @@ export function EventLoopVisualizer() {
                   setStepIndex((p) => Math.max(0, p - 1));
                 }}
                 title={t.playbackPrev}
-                disabled={stepIndex === 0}
+                disabled={safeStepIndex === 0}
               >
                 <SkipBack size={15} />
               </button>
@@ -319,10 +570,10 @@ export function EventLoopVisualizer() {
                 className="icon-btn"
                 onClick={() => {
                   setIsPlaying(false);
-                  setStepIndex((p) => Math.min(steps.length - 1, p + 1));
+                  setStepIndex((p) => Math.min(totalSteps - 1, p + 1));
                 }}
                 title={t.playbackNext}
-                disabled={stepIndex >= steps.length - 1}
+                disabled={safeStepIndex >= totalSteps - 1}
               >
                 <SkipForward size={15} />
               </button>
@@ -330,13 +581,13 @@ export function EventLoopVisualizer() {
 
             <div className="playback-scrubber">
               <span className="playback-counter">
-                {t.playbackStep} <strong>{stepIndex + 1}</strong> / {steps.length}
+                {t.playbackStep} <strong>{safeStepIndex + 1}</strong> / {totalSteps}
               </span>
               <input
                 type="range"
                 min={0}
-                max={Math.max(0, steps.length - 1)}
-                value={stepIndex}
+                max={Math.max(0, totalSteps - 1)}
+                value={safeStepIndex}
                 onChange={(e) => {
                   setIsPlaying(false);
                   setStepIndex(Number(e.target.value));
