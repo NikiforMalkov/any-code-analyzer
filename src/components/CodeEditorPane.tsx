@@ -8,6 +8,8 @@ interface CodeEditorPaneProps {
   language: ResolvedLanguage;
   activeLine?: number;
   hotspots: ComplexityHotspot[];
+  breakpoints?: Set<number>;
+  onToggleBreakpoint?: (line: number) => void;
   onChange: (value: string) => void;
 }
 
@@ -16,6 +18,8 @@ export function CodeEditorPane({
   language,
   activeLine,
   hotspots,
+  breakpoints,
+  onToggleBreakpoint,
   onChange,
 }: CodeEditorPaneProps) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,10 +27,26 @@ export function CodeEditorPane({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const monacoRef = useRef<any>(null);
   const decorationsRef = useRef<string[]>([]);
+  const onToggleBreakpointRef = useRef(onToggleBreakpoint);
+  onToggleBreakpointRef.current = onToggleBreakpoint;
 
   const handleMount: OnMount = (editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    editor.onMouseDown((e: any) => {
+      const targetType = e.target?.type;
+      const lineNumber = e.target?.position?.lineNumber;
+      if (
+        lineNumber &&
+        onToggleBreakpointRef.current &&
+        (targetType === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN ||
+          targetType === monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS)
+      ) {
+        onToggleBreakpointRef.current(lineNumber);
+      }
+    });
   };
 
   useEffect(() => {
@@ -36,13 +56,28 @@ export function CodeEditorPane({
 
     const newDecorations = [];
 
+    const bps = breakpoints ?? new Set<number>();
+    for (const bpLine of bps) {
+      newDecorations.push({
+        range: new monaco.Range(bpLine, 1, bpLine, 1),
+        options: {
+          isWholeLine: true,
+          className: 'monaco-breakpoint-line',
+          glyphMarginClassName: 'monaco-breakpoint-glyph',
+          glyphMarginHoverMessage: { value: `Breakpoint · L${bpLine}` },
+        },
+      });
+    }
+
     if (activeLine && activeLine > 0) {
       newDecorations.push({
         range: new monaco.Range(activeLine, 1, activeLine, 1),
         options: {
           isWholeLine: true,
           className: 'monaco-active-line',
-          glyphMarginClassName: 'monaco-active-glyph',
+          glyphMarginClassName: bps.has(activeLine)
+            ? 'monaco-breakpoint-glyph monaco-breakpoint-glyph--active'
+            : 'monaco-active-glyph',
         },
       });
     }
@@ -64,7 +99,7 @@ export function CodeEditorPane({
       decorationsRef.current,
       newDecorations
     );
-  }, [activeLine, hotspots, code]);
+  }, [activeLine, hotspots, code, breakpoints]);
 
   return (
     <div className="editor-container">

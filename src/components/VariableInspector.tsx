@@ -1,17 +1,28 @@
 import { Cpu, Terminal, Variable, ArrowRight, Sparkles, MemoryStick, Layers } from 'lucide-react';
 import { getComplexityColor } from '../engine/complexityAnalyzer';
 import { formatBytes, getMemoryProfile } from '../engine/memoryModel';
-import type { ComplexityInfo, ExecutionStep, ResolvedLanguage } from '../engine/types';
+import type { ComplexityInfo, ExecutionStep, ResolvedLanguage, SupportedLanguage } from '../engine/types';
 import { useI18n } from '../i18n';
 import { StackHeapDiagram } from './StackHeapDiagram';
+import { ComplexityChart } from './ComplexityChart';
 
 interface VariableInspectorProps {
   step?: ExecutionStep;
   complexity: ComplexityInfo;
   language: ResolvedLanguage;
+  code: string;
+  selectedLanguage: SupportedLanguage;
+  totalSteps: number;
 }
 
-export function VariableInspector({ step, complexity, language }: VariableInspectorProps) {
+export function VariableInspector({
+  step,
+  complexity,
+  language,
+  code,
+  selectedLanguage,
+  totalSteps,
+}: VariableInspectorProps) {
   const { t } = useI18n();
   const timeColor = getComplexityColor(complexity.time);
   const spaceColor = getComplexityColor(complexity.space);
@@ -60,6 +71,12 @@ export function VariableInspector({ step, complexity, language }: VariableInspec
           </div>
         </div>
         <p className="complexity-reason">{complexity.reason}</p>
+        <ComplexityChart
+          code={code}
+          language={selectedLanguage}
+          complexity={complexity}
+          baseStepsCount={totalSteps}
+        />
       </div>
 
       {/* Memory Usage */}

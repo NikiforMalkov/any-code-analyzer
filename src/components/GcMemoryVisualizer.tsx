@@ -10,6 +10,8 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
+  FastForward,
+  X,
   Terminal,
   Trash2,
   Zap,
@@ -32,6 +34,29 @@ export function GcMemoryVisualizer() {
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(1600);
+  const [breakpoints, setBreakpoints] = useState<Set<number>>(() => new Set());
+
+  const handleToggleBreakpoint = (line: number) => {
+    setBreakpoints((prev) => {
+      const next = new Set(prev);
+      if (next.has(line)) next.delete(line);
+      else next.add(line);
+      return next;
+    });
+  };
+
+  const handleClearBreakpoints = () => setBreakpoints(new Set());
+
+  const handleContinueToBreakpoint = () => {
+    setIsPlaying(false);
+    for (let i = stepIndex + 1; i < steps.length; i++) {
+      if (breakpoints.has(steps[i].line)) {
+        setStepIndex(i);
+        return;
+      }
+    }
+    setStepIndex(steps.length - 1);
+  };
 
   const example =
     runtimeExamples.find((ex) => ex.id === selectedExampleId) ?? runtimeExamples[0];
@@ -45,12 +70,14 @@ export function GcMemoryVisualizer() {
     setSelectedExampleId(nextList[0].id);
     setStepIndex(0);
     setIsPlaying(false);
+    setBreakpoints(new Set());
   };
 
   const handleSelectExample = (id: string) => {
     setSelectedExampleId(id);
     setStepIndex(0);
     setIsPlaying(false);
+    setBreakpoints(new Set());
   };
 
   useEffect(() => {
@@ -142,6 +169,8 @@ export function GcMemoryVisualizer() {
             language={example.language}
             activeLine={currentStep.line}
             hotspots={[]}
+            breakpoints={breakpoints}
+            onToggleBreakpoint={handleToggleBreakpoint}
             onChange={() => {}}
           />
         </section>
@@ -326,6 +355,26 @@ export function GcMemoryVisualizer() {
               >
                 <SkipForward size={15} />
               </button>
+              <button
+                className={`icon-btn breakpoint-continue-btn ${breakpoints.size > 0 ? 'breakpoint-continue-btn--active' : ''}`}
+                onClick={handleContinueToBreakpoint}
+                title={t.continueToBreakpoint}
+                disabled={steps.length === 0 || breakpoints.size === 0 || stepIndex >= steps.length - 1}
+              >
+                <FastForward size={15} />
+                {breakpoints.size > 0 && (
+                  <span className="breakpoint-count-badge">{breakpoints.size}</span>
+                )}
+              </button>
+              {breakpoints.size > 0 && (
+                <button
+                  className="icon-btn breakpoint-clear-btn"
+                  onClick={handleClearBreakpoints}
+                  title={t.clearBreakpoints}
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
 
             <div className="playback-scrubber">

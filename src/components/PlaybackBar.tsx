@@ -4,6 +4,8 @@ import {
   SkipBack,
   SkipForward,
   RotateCcw,
+  FastForward,
+  X,
 } from 'lucide-react';
 import type { ExecutionStep } from '../engine/types';
 import { useI18n } from '../i18n';
@@ -13,8 +15,11 @@ interface PlaybackBarProps {
   currentStepIndex: number;
   isPlaying: boolean;
   speedMs: number;
+  breakpointsCount: number;
   onStepChange: (index: number) => void;
   onTogglePlay: () => void;
+  onContinueToBreakpoint: () => void;
+  onClearBreakpoints: () => void;
   onReset: () => void;
   onSpeedChange: (ms: number) => void;
 }
@@ -31,8 +36,11 @@ export function PlaybackBar({
   currentStepIndex,
   isPlaying,
   speedMs,
+  breakpointsCount,
   onStepChange,
   onTogglePlay,
+  onContinueToBreakpoint,
+  onClearBreakpoints,
   onReset,
   onSpeedChange,
 }: PlaybackBarProps) {
@@ -75,6 +83,26 @@ export function PlaybackBar({
         >
           <SkipForward size={16} />
         </button>
+        <button
+          className={`icon-btn breakpoint-continue-btn ${breakpointsCount > 0 ? 'breakpoint-continue-btn--active' : ''}`}
+          onClick={onContinueToBreakpoint}
+          title={t.continueToBreakpoint}
+          disabled={total === 0 || breakpointsCount === 0 || currentStepIndex >= total - 1}
+        >
+          <FastForward size={15} />
+          {breakpointsCount > 0 && (
+            <span className="breakpoint-count-badge">{breakpointsCount}</span>
+          )}
+        </button>
+        {breakpointsCount > 0 && (
+          <button
+            className="icon-btn breakpoint-clear-btn"
+            onClick={onClearBreakpoints}
+            title={t.clearBreakpoints}
+          >
+            <X size={14} />
+          </button>
+        )}
       </div>
 
       <div className="playback-timeline">

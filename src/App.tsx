@@ -40,6 +40,49 @@ export default function App() {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(650);
+  const [breakpoints, setBreakpoints] = useState<Set<number>>(() => new Set());
+
+  const handleToggleBreakpoint = useCallback((line: number) => {
+    setBreakpoints((prev) => {
+      const next = new Set(prev);
+      if (next.has(line)) next.delete(line);
+      else next.add(line);
+      return next;
+    });
+  }, []);
+
+  const handleClearBreakpoints = useCallback(() => {
+    setBreakpoints(new Set());
+  }, []);
+
+  // Remove breakpoints that exceed the current file line count
+  useEffect(() => {
+    const lineCount = code.split('\n').length;
+    setBreakpoints((prev) => {
+      let changed = false;
+      const next = new Set<number>();
+      for (const bp of prev) {
+        if (bp >= 1 && bp <= lineCount) {
+          next.add(bp);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [code]);
+
+  const handleContinueToBreakpoint = useCallback(() => {
+    if (result.steps.length === 0) return;
+    setIsPlaying(false);
+    for (let i = currentStepIndex + 1; i < result.steps.length; i++) {
+      if (breakpoints.has(result.steps[i].line)) {
+        setCurrentStepIndex(i);
+        return;
+      }
+    }
+    setCurrentStepIndex(result.steps.length - 1);
+  }, [breakpoints, currentStepIndex, result.steps]);
 
   const runAnalysis = useCallback(
     (sourceCode: string, lang: SupportedLanguage, activeLocale: Locale = locale) => {
@@ -110,6 +153,7 @@ export default function App() {
     setExamplesOpen(false);
     setCode(ex.code);
     setSelectedLanguage(ex.language);
+    setBreakpoints(new Set());
     runAnalysis(ex.code, ex.language);
   };
 
@@ -307,6 +351,8 @@ export default function App() {
             language={result.language}
             activeLine={currentStep?.line}
             hotspots={result.complexity.hotspots}
+            breakpoints={breakpoints}
+            onToggleBreakpoint={handleToggleBreakpoint}
             onChange={setCode}
           />
         </section>
@@ -350,6 +396,9 @@ export default function App() {
               step={currentStep}
               complexity={result.complexity}
               language={result.language}
+              code={code}
+              selectedLanguage={selectedLanguage}
+              totalSteps={result.steps.length}
             />
           </div>
 
@@ -358,11 +407,14 @@ export default function App() {
             currentStepIndex={currentStepIndex}
             isPlaying={isPlaying}
             speedMs={speedMs}
+            breakpointsCount={breakpoints.size}
             onStepChange={(idx) => {
               setIsPlaying(false);
               setCurrentStepIndex(idx);
             }}
             onTogglePlay={handleTogglePlay}
+            onContinueToBreakpoint={handleContinueToBreakpoint}
+            onClearBreakpoints={handleClearBreakpoints}
             onReset={() => {
               setIsPlaying(false);
               setCurrentStepIndex(0);

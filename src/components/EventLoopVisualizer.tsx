@@ -9,6 +9,8 @@ import {
   RotateCcw,
   SkipBack,
   SkipForward,
+  FastForward,
+  X,
   Terminal,
   Timer,
   Zap,
@@ -118,6 +120,30 @@ export function EventLoopVisualizer() {
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(1400);
+  const [breakpoints, setBreakpoints] = useState<Set<number>>(() => new Set());
+
+  const handleToggleBreakpoint = (line: number) => {
+    setBreakpoints((prev) => {
+      const next = new Set(prev);
+      if (next.has(line)) next.delete(line);
+      else next.add(line);
+      return next;
+    });
+  };
+
+  const handleClearBreakpoints = () => setBreakpoints(new Set());
+
+  const handleContinueToBreakpoint = () => {
+    setIsPlaying(false);
+    for (let i = safeStepIndex + 1; i < activeExample.steps.length; i++) {
+      const step = activeExample.steps[i] as { line?: number };
+      if (step.line !== undefined && breakpoints.has(step.line)) {
+        setStepIndex(i);
+        return;
+      }
+    }
+    setStepIndex(totalSteps - 1);
+  };
 
   const langGroup =
     LANGUAGE_GROUPS.find((g) => g.id === selectedLang) ?? LANGUAGE_GROUPS[0];
@@ -140,6 +166,7 @@ export function EventLoopVisualizer() {
     setSelectedExampleId(getExamplesForTab(firstMode)[0].id);
     setStepIndex(0);
     setIsPlaying(false);
+    setBreakpoints(new Set());
   };
 
   const handleModeChange = (nextTab: ConcurrencyTab) => {
@@ -148,12 +175,14 @@ export function EventLoopVisualizer() {
     setSelectedExampleId(getExamplesForTab(nextTab)[0].id);
     setStepIndex(0);
     setIsPlaying(false);
+    setBreakpoints(new Set());
   };
 
   const handleSelectExample = (id: string) => {
     setSelectedExampleId(id);
     setStepIndex(0);
     setIsPlaying(false);
+    setBreakpoints(new Set());
   };
 
   useEffect(() => {
@@ -392,6 +421,8 @@ export function EventLoopVisualizer() {
             language={activeExample.language}
             activeLine={currentLine}
             hotspots={[]}
+            breakpoints={breakpoints}
+            onToggleBreakpoint={handleToggleBreakpoint}
             onChange={() => {}}
           />
         </section>
@@ -577,6 +608,26 @@ export function EventLoopVisualizer() {
               >
                 <SkipForward size={15} />
               </button>
+              <button
+                className={`icon-btn breakpoint-continue-btn ${breakpoints.size > 0 ? 'breakpoint-continue-btn--active' : ''}`}
+                onClick={handleContinueToBreakpoint}
+                title={t.continueToBreakpoint}
+                disabled={totalSteps === 0 || breakpoints.size === 0 || safeStepIndex >= totalSteps - 1}
+              >
+                <FastForward size={15} />
+                {breakpoints.size > 0 && (
+                  <span className="breakpoint-count-badge">{breakpoints.size}</span>
+                )}
+              </button>
+              {breakpoints.size > 0 && (
+                <button
+                  className="icon-btn breakpoint-clear-btn"
+                  onClick={handleClearBreakpoints}
+                  title={t.clearBreakpoints}
+                >
+                  <X size={14} />
+                </button>
+              )}
             </div>
 
             <div className="playback-scrubber">
