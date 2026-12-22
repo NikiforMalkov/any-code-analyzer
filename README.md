@@ -4,6 +4,17 @@
 
 An interactive web application for visualizing code execution as a control-flow graph, stepping through execution with a live variable/memory inspector, and estimating algorithmic time and space complexity.
 
+## Screenshots
+
+### Code Analyzer & Execution Graph
+![Code Analyzer & Execution Graph](./docs/screenshots/analyzer.png)
+
+### Event Loop & Concurrency Visualizer
+![Event Loop & Concurrency Visualizer](./docs/screenshots/event-loop.png)
+
+### Memory & GC Visualizer
+![Memory & GC Visualizer](./docs/screenshots/gc-memory.png)
+
 ## Features
 
 - **Interactive Execution Graph**: Builds a visual flow graph of statements, branches, loops, and function calls using React Flow (`@xyflow/react`) and Dagre (`@dagrejs/dagre`). Click any node to jump to its execution step.
