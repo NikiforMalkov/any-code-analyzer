@@ -11,9 +11,12 @@ import {
   ChevronDown,
   Check,
   MemoryStick,
+  Shuffle,
+  Trophy,
 } from 'lucide-react';
 import { analyzeCode } from './engine';
 import { CODE_EXAMPLES } from './engine/examples';
+import { randomizeCodeInputs } from './engine/inputRandomizer';
 import { LANGUAGE_LABELS } from './engine/languageDetector';
 import { getComplexityColor } from './engine/complexityAnalyzer';
 import type { AnalysisResult, SupportedLanguage } from './engine/types';
@@ -24,11 +27,12 @@ import { PlaybackBar } from './components/PlaybackBar';
 import { EventLoopVisualizer } from './components/EventLoopVisualizer';
 import { GcMemoryVisualizer } from './components/GcMemoryVisualizer';
 import { ArrayVisualizer } from './components/ArrayVisualizer';
+import { AlgorithmRaceVisualizer } from './components/AlgorithmRaceVisualizer';
 import { useI18n, type Locale } from './i18n';
 
 export default function App() {
   const { locale, setLocale, t } = useI18n();
-  const [activeView, setActiveView] = useState<'analyzer' | 'event-loop' | 'gc-memory'>('analyzer');
+  const [activeView, setActiveView] = useState<'analyzer' | 'event-loop' | 'gc-memory' | 'race'>('analyzer');
   const [code, setCode] = useState(CODE_EXAMPLES[0].code);
   const [selectedExampleId, setSelectedExampleId] = useState<string>(CODE_EXAMPLES[0].id);
   const [examplesOpen, setExamplesOpen] = useState(false);
@@ -40,6 +44,7 @@ export default function App() {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(650);
+  const [randomSize, setRandomSize] = useState(5);
   const [breakpoints, setBreakpoints] = useState<Set<number>>(() => new Set());
 
   const handleToggleBreakpoint = useCallback((line: number) => {
@@ -157,6 +162,14 @@ export default function App() {
     runAnalysis(ex.code, ex.language);
   };
 
+  const handleRandomizeInputs = (nextSize = randomSize) => {
+    const clamped = Math.max(2, Math.min(20, nextSize));
+    setRandomSize(clamped);
+    const nextCode = randomizeCodeInputs(code, { arrayLength: clamped, scalarN: clamped });
+    setCode(nextCode);
+    runAnalysis(nextCode, selectedLanguage);
+  };
+
   const handleTogglePlay = () => {
     if (currentStepIndex >= result.steps.length - 1) {
       setCurrentStepIndex(0);
@@ -209,6 +222,16 @@ export default function App() {
           >
             <MemoryStick size={14} />
             <span>{t.modeGcBtn}</span>
+          </button>
+          <button
+            className={`mode-switch-btn ${activeView === 'race' ? 'mode-switch-btn--active mode-switch-btn--race' : ''}`}
+            onClick={() => {
+              setIsPlaying(false);
+              setActiveView('race');
+            }}
+          >
+            <Trophy size={14} />
+            <span>{t.modeRaceBtn}</span>
           </button>
         </div>
 
@@ -294,6 +317,37 @@ export default function App() {
                 ))}
               </select>
 
+              <div className="randomize-group" title={t.randomizeSizeHint}>
+                <button
+                  type="button"
+                  className="randomize-step-btn"
+                  onClick={() => handleRandomizeInputs(randomSize - 1)}
+                  disabled={randomSize <= 2}
+                  aria-label="Decrease size"
+                >
+                  −
+                </button>
+                <span className="randomize-size-val">n={randomSize}</span>
+                <button
+                  type="button"
+                  className="randomize-step-btn"
+                  onClick={() => handleRandomizeInputs(randomSize + 1)}
+                  disabled={randomSize >= 20}
+                  aria-label="Increase size"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  className="randomize-btn"
+                  onClick={() => handleRandomizeInputs(randomSize)}
+                  title={t.randomizeInputs}
+                >
+                  <Shuffle size={14} />
+                  <span>{t.randomizeInputsShort}</span>
+                </button>
+              </div>
+
               <button
                 className="run-btn"
                 onClick={() => runAnalysis(code, selectedLanguage)}
@@ -310,6 +364,8 @@ export default function App() {
         <EventLoopVisualizer />
       ) : activeView === 'gc-memory' ? (
         <GcMemoryVisualizer />
+      ) : activeView === 'race' ? (
+        <AlgorithmRaceVisualizer />
       ) : (
         /* Main Split Workspace */
         <main className="workspace-split">
